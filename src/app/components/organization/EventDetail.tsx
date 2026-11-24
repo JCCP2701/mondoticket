@@ -12,14 +12,19 @@ import {
   MapPin,
   X,
   Pencil,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Calendar,
+  Clock,
+  CalendarPlus,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { dataService, EventRecord, TicketRecord } from "../../services/dataService";
+import { dataService, EventRecord, TicketRecord, EventImage, VenueRecord, EventSeriesDetail } from "../../services/dataService";
+import AddFunctionModal from "./AddFunctionModal";
 
 export default function EventDetail() {
   const { eventId } = useParams();
   const [event, setEvent] = useState<EventRecord | null>(null);
+  const [seriesDetail, setSeriesDetail] = useState<EventSeriesDetail | null>(null);
   const [tickets, setTickets] = useState<TicketRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
@@ -33,6 +38,7 @@ export default function EventDetail() {
   const [assigningCourtesy, setAssigningCourtesy] = useState(false);
 
   const [showEditModal, setShowEditModal] = useState(false);
+  const [showAddFunctionModal, setShowAddFunctionModal] = useState(false);
 
   const load = async () => {
     if (!eventId) return;
@@ -43,10 +49,17 @@ export default function EventDetail() {
     ]);
     setEvent(ev);
     setTickets(tks);
+    setSeriesDetail(ev ? await dataService.getEventSeriesDetail(ev.id) : null);
     setLoading(false);
   };
 
   useEffect(() => { load(); }, [eventId]);
+
+  // Un show (padre) también es una función real con su propia fecha/boletos
+  // -- series_parent_id null es lo único que lo distingue de una hija.
+  const isParent = event?.seriesParentId === null;
+  const siblingFunctions = (seriesDetail?.functions ?? []).filter((f) => f.id !== event?.id);
+  const parentEvent = seriesDetail?.functions.find((f) => f.id === event?.seriesParentId);
 
   const filteredTickets = tickets.filter((t) => {
     const matchesSearch =
@@ -141,6 +154,14 @@ export default function EventDetail() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500 text-foreground">
+      {!isParent && parentEvent && (
+        <div className="flex items-center gap-3 bg-primary/5 border border-primary/10 rounded-xl px-5 py-3 text-sm">
+          <Calendar className="w-4 h-4 text-primary shrink-0" />
+          <span>Esta es una función de <strong>{parentEvent.name}</strong>. Nombre, categoría, descripción y fotos se editan desde el show.</span>
+          <Link to={`/organization/event/${parentEvent.id}`} className="ml-auto font-bold text-primary hover:underline whitespace-nowrap">Ver show</Link>
+        </div>
+      )}
+
       {/* Header Area */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 bg-card p-6 rounded-2xl border border-border shadow-sm">
         <div className="flex items-center gap-5">
@@ -165,8 +186,17 @@ export default function EventDetail() {
             className="flex items-center justify-center gap-2 px-6 py-3 bg-card border border-border rounded-xl font-bold hover:bg-secondary transition-all"
           >
             <Pencil className="w-5 h-5" />
-            Editar Evento
+            {isParent ? "Editar Evento" : "Editar Función"}
           </button>
+          {isParent && (
+            <button
+              onClick={() => setShowAddFunctionModal(true)}
+              className="flex items-center justify-center gap-2 px-6 py-3 bg-card border border-border rounded-xl font-bold hover:bg-secondary transition-all"
+            >
+              <CalendarPlus className="w-5 h-5" />
+              Agregar Función
+            </button>
+          )}
           <Link
             to={`/organization/event/${eventId}/venue-designer`}
             className="flex items-center justify-center gap-2 px-6 py-3 bg-card border border-border rounded-xl font-bold hover:bg-secondary transition-all"
@@ -185,6 +215,28 @@ export default function EventDetail() {
           )}
         </div>
       </div>
+
+      {isParent && siblingFunctions.length > 0 && (
+        <div className="bg-card p-6 rounded-2xl border border-border shadow-sm">
+          <h3 className="text-sm font-bold text-muted-foreground uppercase tracking-wider mb-4">Otras fechas de este show</h3>
+          <div className="grid md:grid-cols-2 gap-3">
+            {siblingFunctions.map((f) => (
+              <Link
+                key={f.id}
+                to={`/organization/event/${f.id}`}
+                className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-border hover:bg-secondary/40 transition-all"
+              >
+                <div className="flex items-center gap-2 text-sm">
+                  <Calendar className="w-4 h-4 text-primary" />
+                  <span className="font-bold">{new Date(f.date + 'T00:00:00').toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
+                  <span className="text-muted-foreground">· {f.venueName}</span>
+                </div>
+                <span className="text-xs font-bold uppercase text-muted-foreground">{f.status}</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
 
       {actionError && (
         <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">{actionError}</div>
@@ -247,8 +299,14 @@ export default function EventDetail() {
         </div>
       )}
 
-      {showEditModal && (
+      {showEditModal && isParent && (
         <EditEventModal event={event} onClose={() => setShowEditModal(false)} onSaved={load} />
+      )}
+      {showEditModal && !isParent && (
+        <EditFunctionModal event={event} onClose={() => setShowEditModal(false)} onSaved={load} />
+      )}
+      {showAddFunctionModal && (
+        <AddFunctionModal show={event} onClose={() => setShowAddFunctionModal(false)} onCreated={load} />
       )}
 
       {/* KPI Stats */}
@@ -406,26 +464,36 @@ function EditEventModal({ event, onClose, onSaved }: { event: EventRecord; onClo
   const [category, setCategory] = useState(event.category ?? "");
   const [description, setDescription] = useState(event.description ?? "");
   const [generalSaleDate, setGeneralSaleDate] = useState(isoToDatetimeLocal(event.generalSaleDate));
-  const [imageUrl, setImageUrl] = useState<string | null>(event.imageUrl);
-  const [imagePreview, setImagePreview] = useState<string | null>(event.imageUrl);
+  const [images, setImages] = useState<EventImage[]>([]);
+  const [loadingImages, setLoadingImages] = useState(true);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  useEffect(() => {
+    dataService.getEventImages(event.id).then((imgs) => { setImages(imgs); setLoadingImages(false); });
+  }, [event.id]);
+
+  const handleImagesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0) return;
     setError("");
     setUploadingImage(true);
     try {
-      const url = await dataService.uploadEventImage(file, event.organizationId);
-      setImageUrl(url);
-      setImagePreview(url);
+      const urls = await Promise.all(files.map((file) => dataService.uploadEventImage(file, event.organizationId)));
+      await dataService.addEventImages(event.id, urls);
+      setImages(await dataService.getEventImages(event.id));
     } catch (err: any) {
       setError(err.message || "No se pudo subir la imagen");
     } finally {
       setUploadingImage(false);
+      e.target.value = "";
     }
+  };
+
+  const handleRemoveImage = async (imageId: string) => {
+    await dataService.removeEventImage(imageId);
+    setImages(await dataService.getEventImages(event.id));
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -434,7 +502,7 @@ function EditEventModal({ event, onClose, onSaved }: { event: EventRecord; onClo
     setError("");
     try {
       await dataService.updateEvent(event.id, {
-        name, category, description, imageUrl,
+        name, category, description,
         generalSaleDate: generalSaleDate ? new Date(generalSaleDate).toISOString() : null,
       });
       onSaved();
@@ -456,25 +524,36 @@ function EditEventModal({ event, onClose, onSaved }: { event: EventRecord; onClo
 
         <form onSubmit={handleSave} className="space-y-4">
           <div>
-            <label className="text-sm font-bold text-muted-foreground mb-2 block">Imagen del Evento</label>
-            <div className="relative aspect-video rounded-xl bg-secondary/50 border-2 border-dashed border-border flex flex-col items-center justify-center overflow-hidden group">
-              {uploadingImage ? (
-                <p className="text-xs text-muted-foreground">Subiendo imagen...</p>
-              ) : imagePreview ? (
-                <>
-                  <img src={imagePreview} className="w-full h-full object-cover" alt="Preview" />
-                  <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button type="button" onClick={() => { setImagePreview(null); setImageUrl(null); }} className="p-2 bg-red-600 text-white rounded-lg">Eliminar</button>
+            <label className="text-sm font-bold text-muted-foreground mb-2 block">Fotos del Evento</label>
+            {!loadingImages && images.length > 0 && (
+              <div className="grid grid-cols-3 gap-2 mb-2">
+                {images.map((img, i) => (
+                  <div key={img.id} className="relative aspect-video rounded-lg overflow-hidden group">
+                    <img src={img.url} className="w-full h-full object-cover" alt={`Foto ${i + 1}`} />
+                    {i === 0 && (
+                      <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/60 text-white text-[10px] font-bold">Portada</span>
+                    )}
+                    <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button type="button" onClick={() => handleRemoveImage(img.id)} className="p-1.5 bg-red-600 text-white rounded-lg">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
-                </>
+                ))}
+              </div>
+            )}
+            <div className="relative aspect-video rounded-xl bg-secondary/50 border-2 border-dashed border-border flex flex-col items-center justify-center overflow-hidden">
+              {uploadingImage ? (
+                <p className="text-xs text-muted-foreground">Subiendo...</p>
               ) : (
                 <>
                   <ImageIcon className="w-10 h-10 text-muted-foreground/30 mb-2" />
-                  <p className="text-xs text-muted-foreground">Arrastra o selecciona una imagen</p>
-                  <input type="file" accept="image/*" onChange={handleImageChange} className="absolute inset-0 opacity-0 cursor-pointer" />
+                  <p className="text-xs text-muted-foreground">Agregar foto(s)</p>
+                  <input type="file" accept="image/*" multiple onChange={handleImagesChange} className="absolute inset-0 opacity-0 cursor-pointer" />
                 </>
               )}
             </div>
+            {error && <p className="text-xs text-red-500 mt-2">{error}</p>}
           </div>
 
           <div>
@@ -518,6 +597,96 @@ function EditEventModal({ event, onClose, onSaved }: { event: EventRecord; onClo
           {error && <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">{error}</div>}
 
           <button type="submit" disabled={saving || uploadingImage} className="w-full py-3 bg-primary text-white rounded-xl font-bold disabled:opacity-60">
+            {saving ? "Guardando..." : "Guardar Cambios"}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// Edición de una función-hija: solo fecha/hora/puertas/venta general/sede.
+// Nombre/categoría/descripción/galería viven en el show padre (ver
+// EditEventModal) — el trigger de DB rechaza editarlos aquí de todas formas.
+function EditFunctionModal({ event, onClose, onSaved }: { event: EventRecord; onClose: () => void; onSaved: () => void }) {
+  const [venues, setVenues] = useState<VenueRecord[]>([]);
+  const [venueId, setVenueId] = useState(event.venueId);
+  const [date, setDate] = useState(event.date);
+  const [time, setTime] = useState(event.eventTime?.slice(0, 5) ?? "");
+  const [doorsTime, setDoorsTime] = useState(event.doorsTime?.slice(0, 5) ?? "");
+  const [generalSaleDate, setGeneralSaleDate] = useState(isoToDatetimeLocal(event.generalSaleDate));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    dataService.getVenuesByOrganization(event.organizationId).then(setVenues);
+  }, [event.organizationId]);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setError("");
+    try {
+      await dataService.updateEvent(event.id, {
+        venueId,
+        date,
+        eventTime: time || null,
+        doorsTime: doorsTime || null,
+        generalSaleDate: generalSaleDate ? new Date(generalSaleDate).toISOString() : null,
+      });
+      onSaved();
+      onClose();
+    } catch (err: any) {
+      setError(err.message || "No se pudo guardar la función");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+      <div className="bg-card rounded-2xl border border-border shadow-xl p-8 max-w-lg w-full space-y-6 max-h-[90vh] overflow-y-auto">
+        <div className="flex justify-between items-center">
+          <h3 className="text-xl font-bold flex items-center gap-2"><Pencil className="w-5 h-5 text-primary" /> Editar Función</h3>
+          <button onClick={onClose} className="p-2 hover:bg-secondary rounded-lg"><X className="w-4 h-4" /></button>
+        </div>
+
+        <form onSubmit={handleSave} className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="text-sm font-bold text-muted-foreground mb-2 flex items-center gap-2"><Calendar className="w-4 h-4" /> Fecha</label>
+              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="w-full px-4 py-3 rounded-xl border-2 border-border bg-background" />
+            </div>
+            <div>
+              <label className="text-sm font-bold text-muted-foreground mb-2 flex items-center gap-2"><Clock className="w-4 h-4" /> Hora</label>
+              <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="w-full px-4 py-3 rounded-xl border-2 border-border bg-background" />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-sm font-bold text-muted-foreground mb-2 flex items-center gap-2"><Clock className="w-4 h-4" /> Hora de Puertas</label>
+            <input type="time" value={doorsTime} onChange={(e) => setDoorsTime(e.target.value)} className="w-full px-4 py-3 rounded-xl border-2 border-border bg-background" />
+          </div>
+
+          <div>
+            <label className="text-sm font-bold text-muted-foreground mb-2 flex items-center gap-2"><MapPin className="w-4 h-4" /> Sede</label>
+            <select value={venueId} onChange={(e) => setVenueId(e.target.value)} className="w-full px-4 py-3 rounded-xl border-2 border-border bg-background outline-none">
+              {venues.map((v) => <option key={v.id} value={v.id}>{v.name}{v.city ? ` — ${v.city}` : ""}</option>)}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-sm font-bold text-muted-foreground mb-2 block">Inicio de Venta General</label>
+            <input
+              type="datetime-local"
+              value={generalSaleDate} onChange={(e) => setGeneralSaleDate(e.target.value)}
+              className="w-full px-4 py-3 rounded-xl border-2 border-border bg-background outline-none"
+            />
+          </div>
+
+          {error && <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">{error}</div>}
+
+          <button type="submit" disabled={saving} className="w-full py-3 bg-primary text-white rounded-xl font-bold disabled:opacity-60">
             {saving ? "Guardando..." : "Guardar Cambios"}
           </button>
         </form>

@@ -156,7 +156,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     products.push({ product_id: 'service_fee', name: 'Cargo por servicio', quantity: 1, unit_price: serviceFeeLine, is_digital: true, thumbnail_url: `${publicSiteUrl}/wallet/logo.png` });
   }
 
-  const [firstName, ...rest] = ((order as any).customer_name || 'Cliente').trim().split(/\s+/);
+  // OrkestaPay rejects a checkout without a customer email (400 "La petición
+  // es inválida"). Orders reserved without buyer contact data (e.g. a
+  // mobile client that omitted customerName/customerEmail) fall back to the
+  // order owner's own profile instead of failing the payment.
+  let customerName: string | null = (order as any).customer_name;
+  let customerEmail: string | null = (order as any).customer_email;
+  if (!customerName || !customerEmail) {
+    const { data: ownerProfile } = await serviceClient.from('profiles').select('name, email').eq('id', (order as any).user_id).maybeSingle();
+    customerName = customerName || ownerProfile?.name || null;
+    customerEmail = customerEmail || ownerProfile?.email || null;
+  }
+  if (!customerEmail) {
+    await serviceClient.from('orders').update({ orkesta_checkout_id: null }).eq('id', orderId).eq('orkesta_checkout_id', claimToken);
+    res.status(400).json({ error: 'El pedido no tiene un correo de comprador para enviar a la pasarela de pago' });
+    return;
+  }
+
+  const [firstName, ...rest] = (customerName || 'Cliente').trim().split(/\s+/);
   const lastName = rest.join(' ') || firstName;
 
   let checkout: any;
@@ -174,7 +191,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           total_amount: total,
           subtotal_amount: subtotal,
           products,
-          customer: { email: (order as any).customer_email, first_name: firstName, last_name: lastName },
+          customer: { email: customerEmail, first_name: firstName, last_name: lastName },
           // Fixed 5-minute checkout session window, per OrkestaPay support
           // (Sept 2026): this is the interactive checkout UI's own lifetime,
           // unrelated to organizations.reservation_hold_minutes (which

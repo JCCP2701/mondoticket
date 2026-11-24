@@ -21,6 +21,7 @@ export default function CreateEvent() {
     address: "",
     date: "",
     time: "",
+    doorsTime: "",
     description: "",
     category: "concierto",
     instructions: "",
@@ -33,8 +34,7 @@ export default function CreateEvent() {
   const [errors, setErrors] = useState<{ [key: string]: boolean }>({});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
-  const [imagePreview, setImagePreview] = useState<string | null>(null);
-  const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [images, setImages] = useState<string[]>([]);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageError, setImageError] = useState("");
 
@@ -67,6 +67,15 @@ export default function CreateEvent() {
     const validTicketTypes = ticketTypes.filter((t) => t.name && t.price && t.capacity);
     if (validTicketTypes.length === 0) newErrors.ticketTypes = true;
 
+    const totalCapacity = validTicketTypes.reduce((s, t) => s + (parseInt(t.capacity, 10) || 0), 0);
+    const payableCapacity = validTicketTypes
+      .filter((t) => parseFloat(t.price) > 0)
+      .reduce((s, t) => s + (parseInt(t.capacity, 10) || 0), 0);
+    if (totalCapacity > 0 && payableCapacity < totalCapacity * 0.6) {
+      newErrors.ticketTypes = true;
+      setSubmitError("Al menos el 60% del aforo total debe tener boletos con precio mayor a $0.");
+    }
+
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
       return;
@@ -87,9 +96,11 @@ export default function CreateEvent() {
         venueName: formData.venue,
         venueAddress: formData.address,
         date: formData.date,
+        time: formData.time || undefined,
+        doorsTime: formData.doorsTime || undefined,
         instructions: formData.instructions,
         generalSaleDate: formData.generalSaleDate ? new Date(formData.generalSaleDate).toISOString() : null,
-        imageUrl,
+        imageUrls: images,
         ticketTypes: validTicketTypes.map((t) => ({
           name: t.name,
           price: parseFloat(t.price),
@@ -105,20 +116,24 @@ export default function CreateEvent() {
     }
   };
 
-  const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !activeOrganizationId) return;
+  const handleImagesChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0 || !activeOrganizationId) return;
     setImageError("");
     setUploadingImage(true);
     try {
-      const url = await dataService.uploadEventImage(file, activeOrganizationId);
-      setImageUrl(url);
-      setImagePreview(url);
+      const urls = await Promise.all(files.map((file) => dataService.uploadEventImage(file, activeOrganizationId)));
+      setImages((prev) => [...prev, ...urls]);
     } catch (err: any) {
       setImageError(err.message || "No se pudo subir la imagen");
     } finally {
       setUploadingImage(false);
+      e.target.value = "";
     }
+  };
+
+  const removeImage = (index: number) => {
+    setImages((prev) => prev.filter((_, i) => i !== index));
   };
 
   const totalCapacity = ticketTypes.reduce((sum, t) => sum + (parseInt(t.capacity) || 0), 0);
@@ -221,6 +236,13 @@ export default function CreateEvent() {
                   </label>
                   <input type="time" value={formData.time} onChange={(e) => setFormData({ ...formData, time: e.target.value })} className="w-full px-4 py-3 rounded-xl border-2 border-border bg-background" />
                 </div>
+              </div>
+
+              <div>
+                <label className="text-sm font-bold text-muted-foreground mb-2 flex items-center gap-2">
+                  <Clock className="w-4 h-4" /> Hora de Puertas
+                </label>
+                <input type="time" value={formData.doorsTime} onChange={(e) => setFormData({ ...formData, doorsTime: e.target.value })} className="w-full px-4 py-3 rounded-xl border-2 border-border bg-background" />
               </div>
 
               <div>
@@ -345,23 +367,33 @@ export default function CreateEvent() {
 
         {/* Sidebar */}
         <div className="space-y-8">
-          <div className="bg-card rounded-2xl border border-border p-6 shadow-sm overflow-hidden text-center">
-            <h3 className="text-sm font-bold text-muted-foreground uppercase mb-4 text-left">Imagen del Evento</h3>
-            <div className="relative aspect-video rounded-xl bg-secondary/50 border-2 border-dashed border-border flex flex-col items-center justify-center overflow-hidden group">
-              {uploadingImage ? (
-                <p className="text-xs text-muted-foreground">Subiendo imagen...</p>
-              ) : imagePreview ? (
-                <>
-                  <img src={imagePreview} className="w-full h-full object-cover" alt="Preview" />
-                  <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                    <button type="button" onClick={() => { setImagePreview(null); setImageUrl(null); }} className="p-2 bg-red-600 text-white rounded-lg">Eliminar</button>
+          <div className="bg-card rounded-2xl border border-border p-6 shadow-sm text-center">
+            <h3 className="text-sm font-bold text-muted-foreground uppercase mb-4 text-left">Fotos del Evento</h3>
+            {images.length > 0 && (
+              <div className="grid grid-cols-2 gap-2 mb-3">
+                {images.map((url, i) => (
+                  <div key={url} className="relative aspect-video rounded-lg overflow-hidden group">
+                    <img src={url} className="w-full h-full object-cover" alt={`Foto ${i + 1}`} />
+                    {i === 0 && (
+                      <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/60 text-white text-[10px] font-bold">Portada</span>
+                    )}
+                    <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button type="button" onClick={() => removeImage(i)} className="p-1.5 bg-red-600 text-white rounded-lg">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
-                </>
+                ))}
+              </div>
+            )}
+            <div className="relative aspect-video rounded-xl bg-secondary/50 border-2 border-dashed border-border flex flex-col items-center justify-center overflow-hidden">
+              {uploadingImage ? (
+                <p className="text-xs text-muted-foreground">Subiendo...</p>
               ) : (
                 <>
-                  <ImageIcon className="w-12 h-12 text-muted-foreground/30 mb-2" />
-                  <p className="text-xs text-muted-foreground">Arrastra o selecciona<br />una imagen profesional</p>
-                  <input type="file" accept="image/*" onChange={handleImageChange} className="absolute inset-0 opacity-0 cursor-pointer" />
+                  <ImageIcon className="w-10 h-10 text-muted-foreground/30 mb-2" />
+                  <p className="text-xs text-muted-foreground">Agregar foto(s)</p>
+                  <input type="file" accept="image/*" multiple onChange={handleImagesChange} className="absolute inset-0 opacity-0 cursor-pointer" />
                 </>
               )}
             </div>

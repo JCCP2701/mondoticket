@@ -1,0 +1,546 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>MondoTicket — Presentación Comercial</title>
+<meta name="description" content="Tu evento, tus clientes. tu control. Tecnología para comercializar, administrar y controlar tus eventos.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a003e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231a003e'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23fffcf0' stroke-width='1.6'/%3E%3Cpath d='M19 12v8l-2-1.2V13z' fill='%23fffcf0'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --purple:#1a003e; --purple-deep:#120030; --navy:#101f3e;
+    --cream:#fffcf0; --cream-soft:rgba(255,252,240,0.82); --cream-dim:rgba(255,252,240,0.6);
+    --line:rgba(255,252,240,0.78);
+    --ease:cubic-bezier(.22,.9,.32,1);
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0; height:100%; background:#0c0020; overflow:hidden; font-family:'Poppins',sans-serif;}
+  body{-webkit-font-smoothing:antialiased;}
+  button{font-family:inherit; cursor:pointer;}
+  a{color:inherit;}
+
+  .stage{position:fixed; inset:0; display:flex; align-items:center; justify-content:center; touch-action:none;}
+  .deck{position:relative; width:1280px; height:720px; background:var(--purple); overflow:hidden; box-shadow:0 50px 140px rgba(0,0,0,0.65); transform-origin:center center; flex-shrink:0;}
+
+  .slide{position:absolute; inset:0; color:var(--cream); opacity:0; visibility:hidden; transition:opacity .5s var(--ease);}
+  .slide.is-active{opacity:1; visibility:visible;}
+
+  .bg{position:absolute; inset:0; background-size:cover; background-position:center;}
+  .scrim{position:absolute; inset:0;}
+  .content{position:relative; z-index:2; width:100%; height:100%;}
+
+  .ico{width:44px; height:44px; border-radius:50%; background:var(--cream); color:var(--navy); flex-shrink:0; display:flex; align-items:center; justify-content:center; font-size:18px;}
+  .ico::before{content:"\266A";}
+
+  .obox{border:1.5px solid var(--line); border-radius:6px; background:rgba(255,255,255,0.04);}
+  .obox--round{border-radius:22px;}
+
+  .eyebrow{font-size:12px; letter-spacing:0.14em; text-transform:uppercase; color:var(--cream-soft); font-weight:600;}
+  .h1{font-weight:800; letter-spacing:-0.01em; color:var(--cream); margin:0;}
+  .sub{color:var(--cream-soft); font-weight:500; margin:0;}
+
+  .head-center{text-align:center; padding:0 110px;}
+  .head-center .h1{font-size:30px; line-height:1.22;}
+  .head-center .sub{font-size:14px; margin-top:14px; line-height:1.5;}
+
+  .box-item{display:flex; flex-direction:column; align-items:center; text-align:center; padding:20px 18px; gap:10px;}
+  .box-item__head{display:flex; align-items:center; gap:10px;}
+  .box-item__title{font-weight:700; font-size:15px; color:var(--cream);}
+  .box-item__desc{font-size:12.5px; line-height:1.5; color:var(--cream-soft);}
+
+  .step-item{display:flex; align-items:flex-start; gap:14px;}
+  .step-item__title{font-weight:700; font-size:15px; margin:0 0 4px;}
+  .step-item__desc{font-size:12.5px; line-height:1.5; color:var(--cream-soft); margin:0;}
+
+  .pager{position:fixed; left:0; right:0; bottom:18px; z-index:50; display:flex; align-items:center; justify-content:center; gap:16px; font-size:13px; color:rgba(255,252,240,0.75);}
+  .dots{display:flex; gap:7px;}
+  .dot{width:7px; height:7px; border-radius:50%; background:rgba(255,252,240,0.3); border:none; padding:0; transition:background .2s var(--ease), transform .2s var(--ease);}
+  .dot.is-active{background:var(--cream); transform:scale(1.3);}
+  .counter{font-variant-numeric:tabular-nums; min-width:52px; text-align:center;}
+
+  .nav-btn{position:fixed; top:50%; transform:translateY(-50%); z-index:50; width:46px; height:46px; border-radius:50%; border:1.5px solid rgba(255,252,240,0.35); background:rgba(12,0,32,0.55); color:var(--cream); font-size:20px; display:flex; align-items:center; justify-content:center; transition:border-color .2s var(--ease), background .2s var(--ease);}
+  .nav-btn:hover{border-color:var(--cream); background:rgba(12,0,32,0.85);}
+  .nav-prev{left:18px;}
+  .nav-next{right:18px;}
+  .fs-btn{position:fixed; top:18px; right:18px; z-index:50; width:40px; height:40px; border-radius:50%; border:1.5px solid rgba(255,252,240,0.3); background:rgba(12,0,32,0.5); color:var(--cream); font-size:15px; display:flex; align-items:center; justify-content:center;}
+  .fs-btn:hover{border-color:var(--cream);}
+
+  .placeholder-box{border:1.5px dashed rgba(255,252,240,0.45); border-radius:20px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; text-align:center; color:var(--cream-soft); background:rgba(255,255,255,0.03);}
+  .placeholder-box__icon{width:46px; height:46px; border-radius:50%; border:1.5px solid rgba(255,252,240,0.55); display:flex; align-items:center; justify-content:center; font-size:16px;}
+
+  @media (prefers-reduced-motion: reduce){
+    .slide{transition:none;}
+  }
+</style>
+</head>
+<body>
+
+<div class="stage" id="stage">
+  <div class="deck" id="deck">
+
+    <section class="slide is-active" data-slide>
+      <div class="bg" style="background-image:url('deck-assets/s1-bg.jpg');"></div>
+      <div class="scrim" style="background:linear-gradient(100deg, rgba(10,0,26,0.72) 0%, rgba(10,0,26,0.38) 42%, rgba(10,0,26,0.2) 60%, rgba(10,0,26,0.55) 100%);"></div>
+      <div class="content">
+        <div style="position:absolute; left:64px; top:64px;">
+          <h1 class="h1" style="font-size:58px; line-height:1.05;">MONDO<br>TICKET</h1>
+        </div>
+        <div style="position:absolute; left:56%; top:50%; transform:translate(-50%,-50%); width:300px; height:300px; border-radius:50%; background:rgba(16,31,62,0.85); display:flex; align-items:center; justify-content:center; text-align:center; padding:30px;">
+          <p style="font-size:19px; line-height:1.4; margin:0; color:var(--cream);">Tu evento, tus clientes. tu control.</p>
+        </div>
+        <div style="position:absolute; left:64px; bottom:40px; max-width:360px;">
+          <p class="sub" style="font-size:14px;">Tecnología para comercializar, administrar y controlar tus eventos</p>
+        </div>
+        <div style="position:absolute; right:64px; bottom:40px;">
+          <span class="sub" style="font-size:14px;">Nov 2026</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" data-slide>
+      <div class="bg" style="background-image:url('deck-assets/s2-bg.jpg');"></div>
+      <div class="scrim" style="background:linear-gradient(180deg, rgba(14,0,38,0.5), rgba(14,0,38,0.82));"></div>
+      <div class="content" style="padding:52px 64px 0;">
+        <div class="head-center" style="padding:0 70px;">
+          <h1 class="h1" style="font-size:28px;">ORGANIZAR UN EVENTO ES MUCHO MÁS QUE VENDER BOLETOS</h1>
+          <p class="sub">La operación exige ccordinación comercial, administrativa y de acceso</p>
+        </div>
+        <div style="display:flex; gap:20px; margin-top:46px; padding:0 20px;">
+          <div class="obox obox--round" style="flex:1; padding:28px 26px;">
+            <div style="font-weight:700; font-size:17px;">Comercializar</div>
+            <div style="border-top:1.5px solid var(--line); margin:14px 0 18px;"></div>
+            <div style="font-size:13.5px; line-height:1.6; color:var(--cream-soft);">Dar visibilidad al evento y facilitar el proceso de compra de los asistentes</div>
+          </div>
+          <div class="obox obox--round" style="flex:1; padding:28px 26px;">
+            <div style="font-weight:700; font-size:17px;">Administrar</div>
+            <div style="border-top:1.5px solid var(--line); margin:14px 0 18px;"></div>
+            <div style="font-size:13.5px; line-height:1.6; color:var(--cream-soft);">Organizar boletos, categorias, localidades y asistentes, Contar con información de ingresos por compra de boletos asi como el localidades vendidas</div>
+          </div>
+          <div class="obox obox--round" style="flex:1; padding:28px 26px;">
+            <div style="font-weight:700; font-size:17px;">Controlar</div>
+            <div style="border-top:1.5px solid var(--line); margin:14px 0 18px;"></div>
+            <div style="font-size:13.5px; line-height:1.6; color:var(--cream-soft);">Dar seguimiento a la operación y validación de los accesos, seguridad y acomodo de los asistentes</div>
+          </div>
+        </div>
+        <p style="text-align:center; font-size:13px; color:var(--cream-soft); margin-top:34px; padding:0 60px;">El reto: Contar con herramientas que faciliten la operación sin perder de vista lals necesidades del organizador</p>
+      </div>
+    </section>
+
+    <section class="slide" data-slide>
+      <div style="position:absolute; inset:0; display:flex;">
+        <div style="width:44%; background:var(--purple-deep);"></div>
+        <div style="width:56%; position:relative;">
+          <div class="bg" style="background-image:url('deck-assets/s3-bg.jpg');"></div>
+          <div class="scrim" style="background:linear-gradient(180deg, rgba(10,0,26,0.5), rgba(10,0,26,0.25) 45%, rgba(10,0,26,0.55));"></div>
+        </div>
+      </div>
+      <div class="content">
+        <div style="position:absolute; left:60px; top:56px; width:420px;">
+          <h1 class="h1" style="font-size:25px; line-height:1.28;">UNA PLATAFORMA PARA ACOMPAÑAR CADA ETAPA DEL EVENTO</h1>
+        </div>
+        <div style="position:absolute; left:60px; top:160px; width:430px; display:flex; flex-direction:column; gap:20px;">
+          <div class="step-item" style="margin-left:0;">
+            <span class="ico" style="width:38px;height:38px;font-size:15px;"></span>
+            <div><p class="step-item__title">Crear</p><p class="step-item__desc">Publicar y configurar el evento</p></div>
+          </div>
+          <div class="step-item" style="margin-left:18px;">
+            <span class="ico" style="width:38px;height:38px;font-size:15px;"></span>
+            <div><p class="step-item__title">Vender</p><p class="step-item__desc">Facilitar la comercialización de boletos</p></div>
+          </div>
+          <div class="step-item" style="margin-left:36px;">
+            <span class="ico" style="width:38px;height:38px;font-size:15px;"></span>
+            <div><p class="step-item__title">Controlar</p><p class="step-item__desc">Estricto seguimiento a ingresos y ventas de boletaje</p></div>
+          </div>
+          <div class="step-item" style="margin-left:54px;">
+            <span class="ico" style="width:38px;height:38px;font-size:15px;"></span>
+            <div><p class="step-item__title">Validar</p><p class="step-item__desc">Gestion de los accesos mediante doble verificación con codigos Qr</p></div>
+          </div>
+          <div class="step-item" style="margin-left:72px;">
+            <span class="ico" style="width:38px;height:38px;font-size:15px;"></span>
+            <div><p class="step-item__title">Conocer Big Data</p><p class="step-item__desc">Consultar la información disponible de compradores y asistentes para futuras campañas</p></div>
+          </div>
+        </div>
+        <div style="position:absolute; right:48px; top:72px; width:360px;">
+          <h2 class="h1" style="font-size:19px; line-height:1.4;">NUESTRO OBJETIVO ES QUE TENGAS EL CONTROL TOTAL DE TU EVENTO</h2>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" data-slide>
+      <div class="bg" style="background-color:var(--purple);"></div>
+      <div class="content" style="padding:48px 64px 0;">
+        <div class="head-center" style="padding:0 60px;">
+          <h1 class="h1" style="font-size:27px;">¿PORQUE ELEGIR MONDO TICKET ?</h1>
+          <p class="sub">No queremos ser solo tu proveedor de boletos, Queremos ser un aliado de tu operación</p>
+        </div>
+        <div style="display:flex; gap:24px; margin-top:38px; align-items:stretch;">
+          <div style="width:220px; display:flex; flex-direction:column; gap:10px;">
+            <div class="bg" style="position:relative; height:118px; border-radius:4px; background-image:url('deck-assets/s4-a.jpg');"></div>
+            <div class="bg" style="position:relative; height:118px; border-radius:4px; background-image:url('deck-assets/s4-b.jpg');"></div>
+            <div class="bg" style="position:relative; height:118px; border-radius:4px; background-image:url('deck-assets/s4-c.jpg');"></div>
+          </div>
+          <div style="flex:1; display:flex; flex-direction:column; gap:14px;">
+            <div class="obox" style="display:flex; align-items:center; gap:16px; padding:16px 22px;">
+              <span class="ico"></span>
+              <div><div class="box-item__title" style="text-align:left;">Control</div><div class="box-item__desc" style="text-align:left;">Herramientas para dar seguimiento a la comercialización y ooperación.</div></div>
+            </div>
+            <div class="obox" style="display:flex; align-items:center; gap:16px; padding:16px 22px;">
+              <span class="ico"></span>
+              <div><div class="box-item__title" style="text-align:left;">Flexibilidad</div><div class="box-item__desc" style="text-align:left;">Evaluamos las necesidades y características de cada evento tenemos la facultad de tropicalizar</div></div>
+            </div>
+            <div class="obox" style="display:flex; align-items:center; gap:16px; padding:16px 22px;">
+              <span class="ico"></span>
+              <div><div class="box-item__title" style="text-align:left;">Relación</div><div class="box-item__desc" style="text-align:left;">Buscamos construir relaciones comerciales de largo plazo</div></div>
+            </div>
+            <div class="obox" style="display:flex; align-items:center; gap:16px; padding:16px 22px;">
+              <span class="ico"></span>
+              <div><div class="box-item__title" style="text-align:left;">Acompañamiento</div><div class="box-item__desc" style="text-align:left;">Atención comercial y coordinación segun el evento acordado</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" data-slide>
+      <div class="content" style="padding:0;">
+        <div style="display:flex; height:230px; gap:4px;">
+          <div class="bg" style="position:relative; flex:1.1; background-image:url('deck-assets/s5-a.jpg');"></div>
+          <div class="bg" style="position:relative; flex:1.4; background-image:url('deck-assets/s5-b.jpg');"></div>
+          <div class="bg" style="position:relative; flex:1; background-image:url('deck-assets/s5-c.jpg');"></div>
+        </div>
+        <div style="position:relative; background:var(--purple); height:490px; padding:26px 64px 0;">
+          <div style="position:absolute; left:64px; top:-54px; width:260px; height:120px; background:rgba(16,31,62,0.88); z-index:1;"></div>
+          <div style="position:relative; z-index:2;">
+            <h1 class="h1" style="font-size:25px;">Una relación enfocada en el organizador</h1>
+            <p class="sub" style="font-size:13.5px; margin-top:12px; text-align:justify; max-width:1100px;">La diferencia esta en el servicio, la flexibilidad, el entendimiento de cada operación asi como nuestra basta experiencia en el sector Fintech de pagos</p>
+          </div>
+          <div class="obox" style="position:relative; margin-top:22px; padding:0;">
+            <div style="position:absolute; right:22px; top:-16px; font-weight:800; font-size:22px; color:var(--cream);">$199</div>
+            <div style="display:flex;">
+              <div style="flex:1; padding:22px 26px;">
+                <div style="font-weight:700; font-size:15px; margin-bottom:14px;">Lo que buscamos evitar</div>
+                <ul style="margin:0; padding-left:18px; font-size:13px; line-height:1.9; color:var(--cream-soft);">
+                  <li>Ser una solución que no considere las particularidades del evento</li>
+                  <li>Procesos sin claridad sobre responsabilidades</li>
+                  <li>Una relación limitada a la transacción</li>
+                  <li>Ser un proveedor de venta de boletos</li>
+                </ul>
+              </div>
+              <div style="width:1.5px; background:var(--line);"></div>
+              <div style="flex:1; padding:22px 26px;">
+                <div style="font-weight:700; font-size:15px; margin-bottom:14px;">Lo que proponemos</div>
+                <ul style="margin:0; padding-left:18px; font-size:13px; line-height:1.9; color:var(--cream-soft);">
+                  <li>Entender primero las necesidades del organizador</li>
+                  <li>Definir alcances y condiciones con claridad</li>
+                  <li>Construir una colaboración de largo plazo</li>
+                  <li>Ser un aliado en el éxito en el evento</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" data-slide>
+      <div class="bg" style="background-color:var(--purple);"></div>
+      <div class="content" style="padding:48px 64px 0;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+          <div class="head-center" style="text-align:left; padding:0; max-width:620px;">
+            <h1 class="h1" style="font-size:27px;">HERRAMIENTAS PARA GESTIONAR TU EVENTO</h1>
+            <p class="sub" style="max-width:560px;">Las capacidades se presentan de acuerdo con la configuración y el alcance disponible para cada proyecto.</p>
+          </div>
+          <div class="bg" style="width:140px; height:88px; background-image:url('deck-assets/s6-deco.jpg'); clip-path:polygon(8% 0,100% 0,92% 100%,0 100%); flex-shrink:0;"></div>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:18px; margin-top:34px;">
+          <div class="obox box-item">
+            <div class="box-item__head"><span class="ico" style="width:34px;height:34px;font-size:13px;"></span><span class="box-item__title">Creación</span></div>
+            <div class="box-item__desc">Publicación y administración de la comunicación del evento</div>
+          </div>
+          <div class="obox box-item">
+            <div class="box-item__head"><span class="ico" style="width:34px;height:34px;font-size:13px;"></span><span class="box-item__title">Boletaje</span></div>
+            <div class="box-item__desc">Configuración de boletos,categorías y localidades</div>
+          </div>
+          <div class="obox box-item">
+            <div class="box-item__head"><span class="ico" style="width:34px;height:34px;font-size:13px;"></span><span class="box-item__title" style="font-size:13px;">Comercialización</span></div>
+            <div class="box-item__desc">Herramientas para facilitar y dar seguimiento a las ventas</div>
+          </div>
+          <div class="obox box-item">
+            <div class="box-item__head"><span class="ico" style="width:34px;height:34px;font-size:13px;"></span><span class="box-item__title">Canales</span></div>
+            <div class="box-item__desc">Administración de canales y vendedores autorizados, cuando aplique</div>
+          </div>
+          <div class="obox box-item">
+            <div class="box-item__head"><span class="ico" style="width:34px;height:34px;font-size:13px;"></span><span class="box-item__title">Asistentes</span></div>
+            <div class="box-item__desc">Consulta y administración de registros y compradores</div>
+          </div>
+          <div class="obox box-item">
+            <div class="box-item__head"><span class="ico" style="width:34px;height:34px;font-size:13px;"></span><span class="box-item__title">Accesos</span></div>
+            <div class="box-item__desc">Validación de boletos mediantes codigos Qr</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" data-slide>
+      <div class="bg" style="background-image:url('deck-assets/s7-bg.jpg');"></div>
+      <div class="scrim" style="background:rgba(16,0,40,0.74);"></div>
+      <div class="content" style="padding:46px 64px 0;">
+        <div class="head-center" style="padding:0 120px;">
+          <h1 class="h1" style="font-size:24px; text-transform:none;">Una buena experiencia para organizadores y asistentes</h1>
+          <p class="sub">La experiencia comienza antes del día del evento y continúa hasta el acceso.</p>
+        </div>
+        <div style="display:flex; gap:56px; justify-content:center; margin-top:40px;">
+          <div style="width:430px; text-align:center;">
+            <div class="placeholder-box" style="height:230px;">
+              <span class="placeholder-box__icon">&#128247;</span>
+              <span style="font-size:12.5px; max-width:300px;">Sustituir por captura real del panel del organizador</span>
+            </div>
+            <div style="margin-top:16px; font-weight:700; font-size:14px; letter-spacing:0.04em;">PARA EL ORGANIZADOR</div>
+            <div class="sub" style="font-size:12.5px; margin-top:4px;">Administración · Seguimiento · Control</div>
+          </div>
+          <div style="width:430px; text-align:center;">
+            <div class="placeholder-box" style="height:230px;">
+              <span class="placeholder-box__icon">&#128247;</span>
+              <span style="font-size:12.5px; max-width:300px;">Sustituir por imagen de boleto digital / QR</span>
+            </div>
+            <div style="margin-top:16px; font-weight:700; font-size:14px; letter-spacing:0.04em;">PARA EL ASISTENTE</div>
+            <div class="sub" style="font-size:12.5px; margin-top:4px;">Compra · Boleto digital · Validación</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" data-slide>
+      <div class="bg" style="background-color:var(--purple);"></div>
+      <div class="content" style="padding:44px 64px 0;">
+        <div class="head-center" style="text-align:left; padding:0; max-width:760px;">
+          <h1 class="h1" style="font-size:27px;">Cada evento puede abrir nuevas oportunidades</h1>
+          <p class="sub">Una relación bien gestionada puede ir más allá de una sola fecha.</p>
+        </div>
+        <div style="display:flex; gap:28px; margin-top:28px;">
+          <div class="bg" style="width:560px; height:430px; border-radius:4px; background-image:url('deck-assets/s8-bg.jpg');"></div>
+          <div style="flex:1; display:flex; flex-direction:column; gap:16px; justify-content:center;">
+            <div class="obox" style="text-align:center; padding:16px 20px;">
+              <div style="font-weight:700; font-size:14px; letter-spacing:0.06em;">COMUNIDAD</div>
+              <div class="sub" style="font-size:13px; margin-top:8px;">Fortalecer la relación con los asistentes.</div>
+            </div>
+            <div class="obox" style="text-align:center; padding:16px 20px;">
+              <div style="font-weight:700; font-size:14px; letter-spacing:0.06em;">RECOMPRA</div>
+              <div class="sub" style="font-size:13px; margin-top:8px;">Promover futuras experiencias y eventos.</div>
+            </div>
+            <div class="obox" style="text-align:center; padding:16px 20px;">
+              <div style="font-weight:700; font-size:14px; letter-spacing:0.06em;">INFORMACIÓN</div>
+              <div class="sub" style="font-size:13px; margin-top:8px;">Aprovechar los datos disponibles para tomar decisiones.</div>
+            </div>
+            <div class="obox" style="text-align:center; padding:16px 20px;">
+              <div style="font-weight:700; font-size:14px; letter-spacing:0.06em;">CONTINUIDAD</div>
+              <div class="sub" style="font-size:13px; margin-top:8px;">Desarrollar una relación recurrente con el organizador.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" data-slide>
+      <div class="bg" style="background-color:var(--purple);"></div>
+      <div style="position:absolute; left:0; right:0; top:260px; height:150px; display:flex; opacity:0.28; z-index:1;">
+        <div class="bg" style="flex:1.6; background-image:url('deck-assets/s9-a.jpg');"></div>
+        <div class="bg" style="flex:1; background-image:url('deck-assets/s9-b.jpg');"></div>
+      </div>
+      <div class="content" style="padding:48px 64px 0;">
+        <div class="head-center" style="text-align:left; padding:0; max-width:760px;">
+          <h1 class="h1" style="font-size:27px;">Una solución para diferentes tipos de eventos</h1>
+          <p class="sub">Cada proyecto tiene necesidades particulares. La propuesta se adapta a su contexto.</p>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:70px 28px; margin-top:44px; max-width:1000px;">
+          <div class="obox box-item" style="background:rgba(26,0,62,0.92);">
+            <div class="box-item__head"><span class="ico" style="width:34px;height:34px;font-size:13px;"></span><span class="box-item__title">Conciertos</span></div>
+            <div class="box-item__desc">Promotores y productores independientes</div>
+          </div>
+          <div class="obox box-item" style="background:rgba(26,0,62,0.92);">
+            <div class="box-item__head"><span class="ico" style="width:34px;height:34px;font-size:13px;"></span><span class="box-item__title">Religiosos</span></div>
+            <div class="box-item__desc">Congregaciones y encuentros</div>
+          </div>
+          <div class="obox box-item" style="background:rgba(26,0,62,0.92);">
+            <div class="box-item__head"><span class="ico" style="width:34px;height:34px;font-size:13px;"></span><span class="box-item__title">Congresos</span></div>
+            <div class="box-item__desc">Convenciones, seminarios y asociaciones</div>
+          </div>
+          <div class="obox box-item" style="background:rgba(26,0,62,0.92);">
+            <div class="box-item__head"><span class="ico" style="width:34px;height:34px;font-size:13px;"></span><span class="box-item__title">Deportivos</span></div>
+            <div class="box-item__desc">Torneos, Competencias y espectáculos</div>
+          </div>
+          <div class="obox box-item" style="background:rgba(26,0,62,0.92);">
+            <div class="box-item__head"><span class="ico" style="width:34px;height:34px;font-size:13px;"></span><span class="box-item__title">Entretenimiento</span></div>
+            <div class="box-item__desc">Teatros, temporadas y experiencias VIP</div>
+          </div>
+          <div class="obox box-item" style="background:rgba(26,0,62,0.92);">
+            <div class="box-item__head"><span class="ico" style="width:34px;height:34px;font-size:13px;"></span><span class="box-item__title">Empresariales</span></div>
+            <div class="box-item__desc">Eventos corporativos y experiencias de marca</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide" data-slide>
+      <div class="bg" style="background-image:url('deck-assets/s2-bg.jpg');"></div>
+      <div class="scrim" style="background:rgba(14,0,38,0.72);"></div>
+      <div class="content" style="padding:44px 64px 0;">
+        <h1 class="h1" style="font-size:24px; letter-spacing:0.12em; font-weight:500; text-align:center;">CONOCE MONDO TICKET DESDE ADENTRO</h1>
+        <div style="display:flex; gap:40px; margin-top:54px; align-items:flex-start;">
+          <div class="placeholder-box obox--round" style="flex:1.35; height:300px;">
+            <span class="placeholder-box__icon">&#9654;</span>
+            <span style="font-size:14px;">Insertar video y/o accesos al sistema</span>
+          </div>
+          <div style="flex:1;">
+            <div style="font-weight:700; font-size:15px; letter-spacing:0.04em; margin-bottom:16px;">DURANTE LA DEMOSTRACIÓN</div>
+            <ul style="margin:0; padding-left:18px; font-size:13.5px; line-height:2; color:var(--cream-soft);">
+              <li>Dashboard del organizador</li>
+              <li>Creación y configuración de eventos</li>
+              <li>Administración de boletos</li>
+              <li>Seguimiento de ventas</li>
+              <li>Validación de accesos</li>
+            </ul>
+          </div>
+        </div>
+        <p style="text-align:center; font-size:13px; color:var(--cream-soft); margin-top:34px;">Demostración de las herramientas y su aplicación en los diversos perfiles</p>
+      </div>
+    </section>
+
+    <section class="slide" data-slide>
+      <div class="bg" style="background-color:var(--purple);"></div>
+      <div class="content" style="padding:70px 64px 0; display:flex; flex-direction:column; align-items:center;">
+        <h1 class="h1" style="font-size:27px; text-align:center;">Construyamos una propuesta para tu operación</h1>
+        <p class="sub" style="text-align:center; margin-top:14px; max-width:680px;">Primero queremos conocer tu negocio. Después, presentar una solución con alcances claros.</p>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:22px 120px; margin-top:52px; max-width:900px; width:100%;">
+          <div class="obox" style="padding:22px 26px; text-align:center;">
+            <div style="font-weight:700; font-size:14px; letter-spacing:0.04em;">¿QUÉ ORGANIZAS?</div>
+            <div class="sub" style="font-size:13px; margin-top:10px;">Tipo de eventos y características.</div>
+          </div>
+          <div class="obox" style="padding:22px 26px; text-align:center;">
+            <div style="font-weight:700; font-size:14px; letter-spacing:0.04em;">¿QUÉ VOLUMEN MANEJAS?</div>
+            <div class="sub" style="font-size:13px; margin-top:10px;">Frecuencia, asistentes y localidades.</div>
+          </div>
+          <div class="obox" style="padding:22px 26px; text-align:center;">
+            <div style="font-weight:700; font-size:14px; letter-spacing:0.04em;">¿CÓMO VENDES HOY?</div>
+            <div class="sub" style="font-size:13px; margin-top:10px;">Canales, procesos y herramientas.</div>
+          </div>
+          <div class="obox" style="padding:22px 26px; text-align:center;">
+            <div style="font-weight:700; font-size:14px; letter-spacing:0.04em;">¿QUÉ QUIERES MEJORAR?</div>
+            <div class="sub" style="font-size:13px; margin-top:10px;">Retos, prioridades y objetivos.</div>
+          </div>
+        </div>
+        <p style="text-align:center; font-size:13px; color:var(--cream-soft); margin-top:46px; max-width:760px;">Con esta información podremos evaluar una propuesta comercial adecuada a tus necesidades.</p>
+      </div>
+    </section>
+
+    <section class="slide" data-slide>
+      <div style="position:absolute; inset:0; background:var(--purple);"></div>
+      <div class="bg" style="position:absolute; inset:0; width:66%; background-image:url('deck-assets/s12-bg.jpg'); clip-path:polygon(0 0, 100% 0, 85% 100%, 0 100%); filter:drop-shadow(2px 0 0 rgba(255,252,240,0.9));"></div>
+      <div class="content">
+        <div style="position:absolute; right:64px; top:60px; width:420px; text-align:center;">
+          <h1 class="h1" style="font-size:30px;">Mondo Ticket</h1>
+          <p class="sub" style="font-size:13px; letter-spacing:0.1em; margin-top:10px;">TU EVENTO. TUS CLIENTES. TU CONTROL.</p>
+        </div>
+        <div style="position:absolute; right:64px; top:230px; width:420px; text-align:center;">
+          <p style="font-size:22px; line-height:1.5; font-weight:600; margin:0;">Hagamos que tu próximo evento sea el comienzo de algo más grande.</p>
+        </div>
+        <div style="position:absolute; right:64px; bottom:50px; width:420px;">
+          <div style="font-weight:700; font-size:14px; letter-spacing:0.04em; margin-bottom:10px;">CONVERSEMOS</div>
+          <div class="sub" style="font-size:13px; line-height:1.9;">
+            [Nombre del contacto]<br>
+            [Teléfono / WhatsApp]<br>
+            [Correo electrónico]<br>
+            [Sitio web]
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <button class="nav-btn nav-prev" id="prevBtn" aria-label="Diapositiva anterior">&#8249;</button>
+  <button class="nav-btn nav-next" id="nextBtn" aria-label="Siguiente diapositiva">&#8250;</button>
+  <button class="fs-btn" id="fsBtn" aria-label="Pantalla completa">&#9974;</button>
+
+  <div class="pager">
+    <div class="dots" id="dots"></div>
+    <span class="counter" id="counter" aria-live="polite">01 / 12</span>
+  </div>
+</div>
+
+<script>
+(function(){
+  var slides = Array.prototype.slice.call(document.querySelectorAll('[data-slide]'));
+  var total = slides.length;
+  var current = 0;
+  var dotsWrap = document.getElementById('dots');
+  var counter = document.getElementById('counter');
+  var stage = document.getElementById('stage');
+  var deck = document.getElementById('deck');
+
+  slides.forEach(function(s, i){
+    s.setAttribute('aria-hidden', i === 0 ? 'false' : 'true');
+    var d = document.createElement('button');
+    d.className = 'dot' + (i === 0 ? ' is-active' : '');
+    d.setAttribute('aria-label', 'Ir a la diapositiva ' + (i + 1));
+    d.addEventListener('click', function(){ go(i); });
+    dotsWrap.appendChild(d);
+  });
+  var dots = Array.prototype.slice.call(dotsWrap.children);
+
+  function pad(n){ return n < 10 ? '0' + n : '' + n; }
+
+  function go(i){
+    if (i < 0 || i >= total || i === current) return;
+    slides[current].classList.remove('is-active');
+    slides[current].setAttribute('aria-hidden', 'true');
+    dots[current].classList.remove('is-active');
+    current = i;
+    slides[current].classList.add('is-active');
+    slides[current].setAttribute('aria-hidden', 'false');
+    dots[current].classList.add('is-active');
+    counter.textContent = pad(current + 1) + ' / ' + total;
+  }
+
+  document.getElementById('prevBtn').addEventListener('click', function(){ go(current - 1); });
+  document.getElementById('nextBtn').addEventListener('click', function(){ go(current + 1); });
+
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { go(current + 1); e.preventDefault(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { go(current - 1); e.preventDefault(); }
+    else if (e.key === 'Home') { go(0); }
+    else if (e.key === 'End') { go(total - 1); }
+  });
+
+  var touchX = null;
+  stage.addEventListener('touchstart', function(e){ touchX = e.changedTouches[0].clientX; }, {passive:true});
+  stage.addEventListener('touchend', function(e){
+    if (touchX === null) return;
+    var dx = e.changedTouches[0].clientX - touchX;
+    if (Math.abs(dx) > 50) { dx < 0 ? go(current + 1) : go(current - 1); }
+    touchX = null;
+  }, {passive:true});
+
+  var fsBtn = document.getElementById('fsBtn');
+  fsBtn.addEventListener('click', function(){
+    if (!document.fullscreenElement) stage.requestFullscreen && stage.requestFullscreen();
+    else document.exitFullscreen && document.exitFullscreen();
+  });
+
+  function fit(){
+    var pad = 24;
+    var sw = window.innerWidth - pad * 2;
+    var sh = window.innerHeight - pad * 2;
+    var scale = Math.min(sw / 1280, sh / 720);
+    deck.style.transform = 'scale(' + scale + ')';
+  }
+  window.addEventListener('resize', fit);
+  fit();
+})();
+</script>
+</body>
+</html>

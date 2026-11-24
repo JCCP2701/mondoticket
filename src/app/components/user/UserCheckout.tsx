@@ -501,7 +501,10 @@ export default function UserCheckout() {
               )}
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-                {event.ticketTypes.map((t) => {
+                {/* Los tipos de cortesía (precio $0) solo se asignan desde el
+                    panel del organizador (EventDetail > Asignar Cortesía) --
+                    el sitio público nunca los ofrece para "comprar". */}
+                {event.ticketTypes.filter((t) => t.price > 0).map((t) => {
                   if (t.hasSeatMap) {
                     const available = t.capacity - t.sold;
                     const qty = selection[t.id] || 0;
@@ -516,7 +519,7 @@ export default function UserCheckout() {
                           <div>
                             <p style={{ fontWeight: 700, fontSize: '14px' }}>{t.name}</p>
                             <p style={{ fontSize: '13px', color: 'var(--mt-muted)' }}>
-                              {t.price === 0 ? 'Gratis' : `$${t.price.toLocaleString()} MXN`} · {soldOut ? 'Agotado' : `${available} disponibles`}
+                              {`$${t.price.toLocaleString()} MXN`} · {soldOut ? 'Agotado' : `${available} disponibles`}
                             </p>
                           </div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', background: 'var(--mt-white)', padding: '6px', borderRadius: '11px', border: '1px solid var(--mt-line)' }}>
@@ -567,7 +570,7 @@ export default function UserCheckout() {
                       <div>
                         <p style={{ fontWeight: 700, fontSize: '14px' }}>{t.name}</p>
                         <p style={{ fontSize: '13px', color: 'var(--mt-muted)' }}>
-                          {t.price === 0 ? 'Gratis' : `$${t.price.toLocaleString()} MXN`} · {soldOut ? 'Agotado' : `${available} disponibles`}
+                          {`$${t.price.toLocaleString()} MXN`} · {soldOut ? 'Agotado' : `${available} disponibles`}
                         </p>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', background: 'var(--mt-white)', padding: '6px', borderRadius: '11px', border: '1px solid var(--mt-line)' }}>

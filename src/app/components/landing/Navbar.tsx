@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { Ticket, Menu, X } from 'lucide-react';
+import { Ticket, Menu, X, Search } from 'lucide-react';
+import SearchOverlay from './SearchOverlay';
 
 const NAV_ITEMS = [
     { label: 'Características', href: '#features' },
@@ -11,6 +12,7 @@ const NAV_ITEMS = [
 export default function Navbar() {
     const [scrolled, setScrolled] = useState(false);
     const [menuOpen, setMenuOpen] = useState(false);
+    const [searchOpen, setSearchOpen] = useState(false);
     const navigate = useNavigate();
 
     useEffect(() => {
@@ -18,6 +20,17 @@ export default function Navbar() {
         handleScroll();
         window.addEventListener('scroll', handleScroll);
         return () => window.removeEventListener('scroll', handleScroll);
+    }, []);
+
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+                e.preventDefault();
+                setSearchOpen(true);
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
     }, []);
 
     return (
@@ -71,6 +84,17 @@ export default function Navbar() {
 
                     {/* CTAs */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+                        <button
+                            onClick={() => setSearchOpen(true)}
+                            style={{
+                                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                background: 'none', border: 'none', color: 'var(--mt-white)',
+                                cursor: 'pointer', padding: '4px',
+                            }}
+                            aria-label="Buscar eventos"
+                        >
+                            <Search size={19} />
+                        </button>
                         <button
                             onClick={() => navigate('/login')}
                             className="nav-desktop"
@@ -133,6 +157,8 @@ export default function Navbar() {
           .nav-mobile-btn { display: block !important; }
         }
       `}</style>
+
+            <SearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
         </nav>
     );
 }

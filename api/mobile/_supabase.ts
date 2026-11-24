@@ -103,6 +103,7 @@ const STATUS_BY_CODE: Record<string, number> = {
   FORBIDDEN: 403,
   DEVICE_REVOKED: 403,
   NOT_FOUND: 404,
+  ORDER_NOT_FOUND: 404,
   INVALID_STATUS: 409,
   // Raised by create_order_and_tickets/hold_event_seats/release_event_seats
   // (migration 0043, taquilla sales) — none of these were reachable through

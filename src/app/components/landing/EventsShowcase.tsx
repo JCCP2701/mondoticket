@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { Calendar, MapPin, ArrowRight } from 'lucide-react';
-import { dataService, EventRecord } from '../../services/dataService';
+import { Calendar, MapPin, Ticket } from 'lucide-react';
+import { dataService, EventSeriesSummary } from '../../services/dataService';
 
-const CARD_COLORS = ['#a6821f', '#328022', '#13120f'];
 const CARD_IMAGES = [
     'https://images.unsplash.com/photo-1459749411177-042180ce673c?w=800',
     'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?w=800',
@@ -17,30 +16,40 @@ function formatDate(dateStr: string): string {
     return new Date(dateStr + 'T00:00:00').toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-function priceFrom(event: EventRecord): string {
-    if (event.ticketTypes.length === 0) return 'N/A';
-    const min = Math.min(...event.ticketTypes.map((t) => t.price));
-    return min === 0 ? 'Gratis' : `$${min.toLocaleString()} MXN`;
+function priceLabel(priceFrom: number | null): string {
+    if (priceFrom === null) return 'N/A';
+    return priceFrom === 0 ? 'Gratis' : `$${priceFrom.toLocaleString()} MXN`;
 }
 
 export default function EventsShowcase() {
-    const [events, setEvents] = useState<EventRecord[]>([]);
+    const [events, setEvents] = useState<EventSeriesSummary[]>([]);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        dataService.getEvents().then((all) => {
+        dataService.getPublicEventSeries().then((all) => {
             const upcoming = all
                 .filter((e) => e.status === 'upcoming')
-                .sort((a, b) => a.date.localeCompare(b.date))
-                .slice(0, 6);
+                .sort((a, b) => (a.nextDate ?? '').localeCompare(b.nextDate ?? ''));
             setEvents(upcoming);
             setLoading(false);
         });
     }, []);
 
+    const rowsByCategory = useMemo(() => {
+        const map = new Map<string, EventSeriesSummary[]>();
+        for (const e of events) {
+            const cat = e.category ?? 'Más eventos';
+            if (!map.has(cat)) map.set(cat, []);
+            map.get(cat)!.push(e);
+        }
+        return Array.from(map.entries());
+    }, [events]);
+
+    const heroEvent = events[0] ?? null;
+
     return (
-        <section id="events" style={{ padding: '100px 24px', position: 'relative', background: 'var(--mt-offwhite)' }}>
-            <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
+        <section id="events" style={{ padding: '100px 0', position: 'relative', background: 'var(--mt-offwhite)' }}>
+            <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '0 24px' }}>
 
                 {/* Section Header */}
                 <div style={{ marginBottom: '52px', textAlign: 'center' }}>
@@ -64,97 +73,78 @@ export default function EventsShowcase() {
                         <p style={{ fontSize: '16px' }}>Estamos preparando los próximos eventos en venta. Vuelve muy pronto.</p>
                     </div>
                 )}
+            </div>
 
-                {/* Events Grid */}
-                {events.length > 0 && (
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: '30px' }}>
-                        {events.map((event, i) => {
-                            const color = CARD_COLORS[i % CARD_COLORS.length];
-                            const image = event.imageUrl || CARD_IMAGES[i % CARD_IMAGES.length];
-                            const soldRatio = event.ticketTypes.length > 0
-                                ? event.ticketTypes.reduce((s, t) => s + t.sold, 0) / Math.max(1, event.ticketTypes.reduce((s, t) => s + t.capacity, 0))
-                                : 0;
-                            return (
-                                <div
-                                    key={event.id}
-                                    className="mt-card mt-event-card"
-                                    style={{
-                                        borderRadius: '14px', overflow: 'hidden',
-                                        position: 'relative'
-                                    }}
-                                >
-                                    <Link to={`/checkout/${event.id}`} style={{ textDecoration: 'none' }}>
-                                        <div style={{ height: '240px', position: 'relative', overflow: 'hidden' }}>
-                                            <img
-                                                src={image}
-                                                alt={event.name}
-                                                style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.6s ease' }}
-                                                className="event-image"
-                                            />
-                                            <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, transparent 40%, rgba(10,10,10,0.85) 100%)' }} />
+            {heroEvent && (
+                <div style={{ maxWidth: '1200px', margin: '0 auto 48px', padding: '0 24px' }}>
+                    <Link
+                        to={`/events/${heroEvent.id}`}
+                        style={{ position: 'relative', display: 'block', height: '440px', borderRadius: '20px', overflow: 'hidden', textDecoration: 'none' }}
+                    >
+                        <img
+                            src={heroEvent.coverImageUrl || CARD_IMAGES[0]}
+                            alt={heroEvent.name}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(0deg, rgba(10,10,10,0.9) 10%, rgba(10,10,10,0.25) 55%, transparent 100%)' }} />
+                        <div style={{ position: 'absolute', left: '36px', right: '36px', bottom: '36px', maxWidth: '620px' }}>
+                            {heroEvent.category && (
+                                <span className="mt-badge mt-badge-on-dark" style={{ marginBottom: '14px', display: 'inline-flex' }}>{heroEvent.category}</span>
+                            )}
+                            <h3 style={{ fontSize: 'clamp(26px, 3.2vw, 38px)', fontWeight: 900, color: 'var(--mt-white)', margin: '10px 0 12px', lineHeight: 1.15 }}>
+                                {heroEvent.name}
+                            </h3>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '16px', fontSize: '14px', color: 'rgba(255,255,255,0.8)', marginBottom: '20px' }}>
+                                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><Calendar size={15} /> {heroEvent.nextDate ? formatDate(heroEvent.nextDate) : 'Fecha por confirmar'}</span>
+                                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}><MapPin size={15} /> {heroEvent.nextVenueName}</span>
+                            </div>
+                            <span
+                                className="mt-btn-primary"
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '13px 26px', borderRadius: '8px', fontWeight: 700, fontSize: '14px' }}
+                            >
+                                <Ticket size={16} /> Desde {priceLabel(heroEvent.priceFrom)}
+                            </span>
+                        </div>
+                    </Link>
+                </div>
+            )}
 
-                                            {/* Category Tag */}
-                                            <div style={{ position: 'absolute', top: '16px', left: '16px', display: 'flex', gap: '8px' }}>
-                                                <span style={{ padding: '5px 12px', borderRadius: '6px', background: 'rgba(255,255,255,0.9)', color: 'var(--mt-ink)', fontSize: '11px', fontWeight: 700 }}>
-                                                    {event.category || 'Evento'}
+            <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '0 24px' }}>
+                {rowsByCategory.map(([category, items], rowIndex) => (
+                    <div key={category} style={{ marginBottom: '40px' }}>
+                        <h3 style={{ fontSize: '19px', fontWeight: 800, color: 'var(--mt-ink)', marginBottom: '18px', textTransform: 'capitalize' }}>
+                            {category}
+                        </h3>
+                        <div className="es-row-scroll">
+                            {items.map((event) => {
+                                const image = event.coverImageUrl || CARD_IMAGES[rowIndex % CARD_IMAGES.length];
+                                return (
+                                    <Link key={event.id} to={`/events/${event.id}`} className="mt-card es-row-card" style={{ textDecoration: 'none', borderRadius: '14px', overflow: 'hidden' }}>
+                                        <div style={{ height: '160px', position: 'relative', overflow: 'hidden' }}>
+                                            <img src={image} alt={event.name} style={{ width: '100%', height: '100%', objectFit: 'cover', transition: 'transform 0.5s ease' }} className="event-image" />
+                                            <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, transparent 45%, rgba(10,10,10,0.8) 100%)' }} />
+                                            {event.soldRatio >= 0.85 && (
+                                                <span style={{ position: 'absolute', top: '10px', right: '10px', padding: '4px 9px', borderRadius: '6px', background: 'var(--mt-gold-dark)', color: 'white', fontSize: '10px', fontWeight: 800 }}>
+                                                    Agotándose
                                                 </span>
-                                            </div>
-
-                                            {/* Top Right Tag */}
-                                            {soldRatio >= 0.85 && (
-                                                <div style={{ position: 'absolute', top: '16px', right: '16px' }}>
-                                                    <span style={{ padding: '5px 12px', borderRadius: '6px', background: color, color: 'white', fontSize: '11px', fontWeight: 800 }}>
-                                                        Agotándose
-                                                    </span>
-                                                </div>
                                             )}
                                         </div>
-
-                                        <div style={{ padding: '24px' }}>
-                                            <h3 style={{ fontSize: '22px', fontWeight: 800, color: 'var(--mt-ink)', marginBottom: '16px', lineHeight: 1.2 }}>
-                                                {event.name}
-                                            </h3>
-
-                                            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '24px' }}>
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--mt-muted)', fontSize: '14px' }}>
-                                                    <Calendar size={16} color={color} />
-                                                    {formatDate(event.date)}
-                                                </div>
-                                                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: 'var(--mt-muted)', fontSize: '14px' }}>
-                                                    <MapPin size={16} color={color} />
-                                                    {event.venueName}
-                                                </div>
+                                        <div style={{ padding: '14px 16px' }}>
+                                            <h4 style={{ fontSize: '14.5px', fontWeight: 700, color: 'var(--mt-ink)', marginBottom: '8px', lineHeight: 1.3 }}>{event.name}</h4>
+                                            <div style={{ fontSize: '12px', color: 'var(--mt-muted)', marginBottom: '6px' }}>
+                                                {event.nextDate ? formatDate(event.nextDate) : 'Fecha por confirmar'}
+                                                {event.functions.length > 1 && ` · ${event.functions.length} fechas`}
                                             </div>
-
-                                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingTop: '20px', borderTop: '1px solid var(--mt-line)' }}>
-                                                <div>
-                                                    <p style={{ fontSize: '12px', color: 'var(--mt-muted)', marginBottom: '2px' }}>Precio desde</p>
-                                                    <p style={{ fontSize: '24px', fontWeight: 900, color: 'var(--mt-ink)' }}>
-                                                        {priceFrom(event)}
-                                                    </p>
-                                                </div>
-
-                                                <div
-                                                    style={{
-                                                        width: '40px', height: '40px', borderRadius: '8px',
-                                                        background: 'var(--mt-ink)', border: '1px solid var(--mt-ink)',
-                                                        display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--mt-white)',
-                                                        transition: 'all 0.3s'
-                                                    }}
-                                                    className="buy-btn"
-                                                >
-                                                    <ArrowRight size={18} />
-                                                </div>
-                                            </div>
+                                            <div style={{ fontSize: '14px', fontWeight: 800, color: 'var(--mt-ink)' }}>{priceLabel(event.priceFrom)}</div>
                                         </div>
                                     </Link>
-                                </div>
-                            );
-                        })}
+                                );
+                            })}
+                        </div>
                     </div>
-                )}
+                ))}
 
-                <div style={{ marginTop: '60px', textAlign: 'center' }}>
+                <div style={{ marginTop: '32px', textAlign: 'center' }}>
                     <Link
                         to="/events"
                         style={{
@@ -171,10 +161,11 @@ export default function EventsShowcase() {
             </div>
 
             <style>{`
-        .mt-event-card:hover .event-image { transform: scale(1.1); }
-        .mt-event-card:hover .buy-btn { background: var(--mt-gold-gradient) !important; border-color: var(--mt-gold) !important; color: var(--mt-black) !important; transform: translateX(4px); }
+        .es-row-scroll { display: flex; gap: 20px; overflow-x: auto; padding: 4px 4px 10px; }
+        .es-row-card { flex: 0 0 240px; width: 240px; }
+        .es-row-card:hover .event-image { transform: scale(1.08); }
         @media (max-width: 768px) {
-          h2 { fontSize: '32px' !important; }
+          .es-row-card { flex-basis: 200px; width: 200px; }
         }
       `}</style>
         </section>

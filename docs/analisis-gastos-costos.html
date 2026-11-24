@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MondoTicket — Análisis de gastos y costos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:      #ffffff;
+    --paper-dim:  #f1f0ea;
+    --ink:        #14181f;
+    --ink-soft:   #5b6270;
+    --stamp-blue: #1f3a5f;
+    --stamp-red:  #8e2f2f;
+    --rule:       #d8d3c7;
+
+    --display: "Fraunces", "Iowan Old Style", Georgia, serif;
+    --body:    "IBM Plex Sans", "Helvetica Neue", Arial, sans-serif;
+    --mono:    "IBM Plex Mono", "SF Mono", Menlo, monospace;
+  }
+
+  *{ box-sizing: border-box; }
+
+  body{
+    margin: 0;
+    background: #e8e6df;
+    color: var(--ink);
+    font-family: var(--body);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .page{
+    max-width: 800px;
+    margin: 40px auto;
+    background: var(--paper);
+    box-shadow: 0 1px 3px rgba(20,24,31,.08), 0 18px 48px rgba(20,24,31,.16);
+  }
+
+  /* ---------- header ---------- */
+  .band{
+    background: var(--stamp-blue);
+    color: #eef1f5;
+    padding: 34px 48px 26px;
+  }
+  .band .eyebrow-row{
+    display:flex; justify-content:space-between; align-items:baseline;
+    font-family: var(--mono); font-size: 12px; letter-spacing:.03em;
+    color: #aebcd2;
+    margin-bottom: 14px;
+  }
+  .band h1{
+    font-family: var(--display);
+    font-weight: 600;
+    font-size: 34px;
+    letter-spacing: .002em;
+    margin: 0 0 6px;
+  }
+  .band p.sub{
+    margin:0;
+    color:#c4cedd;
+    font-size: 14.5px;
+  }
+  .band .meta{
+    display:flex; gap: 32px; margin-top:22px;
+    font-family: var(--mono); font-size: 12px; color:#d7deea;
+  }
+  .band .meta b{ display:block; font-family:var(--body); font-weight:600; color:#fff; font-size:13.5px; margin-top:2px; }
+
+  .perforation{
+    height: 16px;
+    background: var(--stamp-blue);
+    background-image: radial-gradient(circle at center, var(--paper) 4px, transparent 4.3px);
+    background-size: 22px 16px;
+    background-repeat: repeat-x;
+    background-position: 11px center;
+  }
+
+  /* ---------- body ---------- */
+  .content{ padding: 8px 48px 44px; }
+
+  .summary{
+    display:grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1px;
+    background: var(--rule);
+    margin: 30px 0 38px;
+    border: 1px solid var(--rule);
+  }
+  .stat{ background: var(--paper); padding: 20px 20px 18px; }
+  .stat .num{
+    font-family: var(--display);
+    font-weight: 600;
+    font-size: 27px;
+    color: var(--stamp-blue);
+    line-height:1.15;
+  }
+  .stat .num small{ font-family: var(--mono); font-size: 13px; font-weight:500; color: var(--ink-soft); }
+  .stat .label{
+    margin-top:6px; color: var(--ink-soft); font-size: 12.5px; line-height:1.4;
+  }
+
+  section.partida{ margin: 0 0 6px; break-inside: avoid-page; }
+  .partida-head{
+    display:flex; align-items:baseline; gap:14px;
+    border-top: 1px solid var(--ink); padding-top: 8px; margin-top: 34px;
+  }
+  .partida-head .no{
+    font-family: var(--mono); font-size: 13px; color: var(--stamp-red); font-weight:600;
+  }
+  .partida-head h2{
+    font-family: var(--display); font-weight:600; font-size: 19px; margin:0;
+  }
+
+  table{ width:100%; border-collapse: collapse; margin-top: 14px; }
+  thead th{
+    text-align:left; font-size: 11.5px; font-weight:600; color: var(--ink-soft);
+    padding: 0 0 8px; border-bottom: 1px solid var(--rule);
+  }
+  thead th.num{ text-align:right; }
+  tbody td{
+    padding: 11px 0; border-bottom: 1px solid var(--rule);
+    vertical-align: top; font-size: 14px;
+  }
+  tbody tr{ break-inside: avoid; }
+  td.concepto b{ display:block; font-weight:600; }
+  td.concepto span{ color: var(--ink-soft); font-size: 12.5px; }
+  td.monto{ text-align:right; font-family: var(--mono); white-space:nowrap; font-variant-numeric: tabular-nums; }
+  td.monto .mxn{ font-size: 11px; color: var(--ink-soft); display:block; margin-top:2px; }
+  td.estado{ text-align:right; width: 1%; padding-left: 18px; }
+
+  .sello{
+    display:inline-block; padding: 2.5px 10px; border-radius:3px;
+    font-family: var(--mono); font-size: 10.5px; font-weight:600; letter-spacing:.03em;
+    border: 1.4px solid currentColor; transform: rotate(-3deg); white-space:nowrap;
+  }
+  .sello--pagado{ color: var(--stamp-red); }
+  .sello--recurrente{ color: var(--stamp-blue); }
+  .sello--pendiente{ color: var(--ink-soft); }
+
+  tfoot td{
+    padding-top: 12px; font-weight:600; border-bottom:none;
+  }
+  tfoot td.monto{ font-family: var(--mono); }
+
+  .total-box{
+    margin-top: 30px;
+    border: 1.6px solid var(--ink);
+    padding: 18px 22px;
+    display:flex; justify-content:space-between; align-items:center;
+    background: var(--paper-dim);
+  }
+  .total-box .tlabel{ font-size:13.5px; }
+  .total-box .tlabel small{ display:block; color: var(--ink-soft); font-size:11.5px; margin-top:3px; }
+  .total-box .tnum{ font-family: var(--display); font-weight:700; font-size: 26px; color: var(--stamp-blue); text-align:right; }
+  .total-box .tnum small{ display:block; font-family: var(--mono); font-weight:500; font-size:12px; color:var(--ink-soft); margin-top:2px; }
+
+  .roadmap-list{ margin: 14px 0 0; padding:0; list-style:none; }
+  .roadmap-list li{
+    display:flex; gap:14px; padding: 13px 0; border-bottom: 1px solid var(--rule);
+  }
+  .roadmap-list li:last-child{ border-bottom:none; }
+  .roadmap-list .tag{
+    flex: 0 0 auto; align-self:flex-start;
+    font-family: var(--mono); font-size: 10.5px; font-weight:600; color: var(--ink-soft);
+    border: 1.4px solid var(--rule); border-radius:3px; padding:2.5px 9px; margin-top:1px;
+  }
+  .roadmap-list .txt b{ display:block; font-size:14px; }
+  .roadmap-list .txt span{ color: var(--ink-soft); font-size: 13px; }
+
+  .notes{
+    margin-top: 34px; padding-top:18px; border-top: 1px dashed var(--rule);
+    font-size: 12.5px; color: var(--ink-soft);
+  }
+  .notes h3{
+    font-family:var(--body); font-size:12.5px; font-weight:600; color: var(--ink);
+    margin: 0 0 8px;
+  }
+  .notes ol{ margin:0; padding-left: 18px; }
+  .notes li{ margin-bottom: 5px; }
+
+  .foot-perf{ margin-top: 10px; }
+
+  .colophon{
+    text-align:center; padding: 18px 20px 26px; color: var(--ink-soft);
+    font-family: var(--mono); font-size: 11px; letter-spacing:.02em;
+  }
+
+  @media print{
+    @page{ size: letter; margin: 14mm 13mm; }
+    body{ background: var(--paper); }
+    .page{ box-shadow:none; margin:0; max-width:none; }
+    .partida-head{ break-after: avoid; }
+    thead{ display: table-header-group; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="band">
+    <div class="eyebrow-row">
+      <span>Folio AC-2026-001</span>
+      <span>07 de octubre de 2026</span>
+    </div>
+    <h1>Análisis de gastos y costos</h1>
+    <p class="sub">MondoTicket — plataforma de boletaje (apps Android, web y pagos)</p>
+    <div class="meta">
+      <div>Preparado por<b>Juan Corona Partida</b></div>
+      <div>Alcance<b>Desarrollo inicial + infraestructura</b></div>
+      <div>Moneda base<b>Pesos mexicanos (MXN)</b></div>
+    </div>
+  </div>
+  <div class="perforation"></div>
+
+  <div class="content">
+
+    <div class="summary">
+      <div class="stat">
+        <div class="num">$37,984.95 <small>MXN</small></div>
+        <div class="label">Inversión inicial pagada — desarrollo, wallets e infraestructura, todo pago único</div>
+      </div>
+      <div class="stat">
+        <div class="num">$943.00 <small>MXN /mes</small></div>
+        <div class="label">Operación mensual total — $388.00 de correo (Workspace) + $555.00 estimado de AWS en producción — hasta $2,053.00 MXN/mes en temporada alta</div>
+      </div>
+    </div>
+
+    <section class="partida">
+      <div class="partida-head"><span class="no">01</span><h2>Desarrollo</h2></div>
+      <table>
+        <thead>
+          <tr><th>Concepto</th><th class="num">Monto</th><th></th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="concepto"><b>App Android — Comprador</b><span>Desarrollo completo de la app</span></td>
+            <td class="monto">$9,000.00</td>
+            <td class="estado"><span class="sello sello--pagado">Pagado</span></td>
+          </tr>
+          <tr>
+            <td class="concepto"><b>App Android — Taquilla</b><span>Desarrollo completo de la app</span></td>
+            <td class="monto">$9,000.00</td>
+            <td class="estado"><span class="sello sello--pagado">Pagado</span></td>
+          </tr>
+          <tr>
+            <td class="concepto"><b>App Android — Organizador / Admin</b><span>Desarrollo completo de la app · ajustar nombre si corresponde</span></td>
+            <td class="monto">$9,000.00</td>
+            <td class="estado"><span class="sello sello--pagado">Pagado</span></td>
+          </tr>
+          <tr>
+            <td class="concepto"><b>Aplicación web</b><span>Pago por desarrollo</span></td>
+            <td class="monto">$9,000.00</td>
+            <td class="estado"><span class="sello sello--pagado">Pagado</span></td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr><td>Subtotal desarrollo</td><td class="monto">$36,000.00</td><td></td></tr>
+        </tfoot>
+      </table>
+    </section>
+
+    <section class="partida">
+      <div class="partida-head"><span class="no">02</span><h2>Pagos y wallets</h2></div>
+      <table>
+        <thead>
+          <tr><th>Concepto</th><th class="num">Monto</th><th></th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="concepto"><b>Google Wallet — alta de emisor</b><span>Registro único; uso moderado contemplado para pases de boletos</span></td>
+            <td class="monto">$500.00</td>
+            <td class="estado"><span class="sello sello--pagado">Pagado</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="partida">
+      <div class="partida-head"><span class="no">03</span><h2>Infraestructura y servicios</h2></div>
+      <table>
+        <thead>
+          <tr><th>Concepto</th><th class="num">Monto</th><th></th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="concepto"><b>Supabase</b><span>Pago único</span></td>
+            <td class="monto">$375.00</td>
+            <td class="estado"><span class="sello sello--pagado">Pagado</span></td>
+          </tr>
+          <tr>
+            <td class="concepto"><b>Vercel</b><span>Pago único</span></td>
+            <td class="monto">$438.40</td>
+            <td class="estado"><span class="sello sello--pagado">Pagado</span></td>
+          </tr>
+          <tr>
+            <td class="concepto"><b>Dominio mondoticket.com</b><span>Registro por 3 años</span></td>
+            <td class="monto">$671.55</td>
+            <td class="estado"><span class="sello sello--pagado">Pagado</span></td>
+          </tr>
+          <tr>
+            <td class="concepto"><b>Correo (Workspace)</b><span>Gasto recurrente mensual</span></td>
+            <td class="monto">$388.00 <span class="mxn">/ mes</span></td>
+            <td class="estado"><span class="sello sello--recurrente">Recurrente</span></td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr><td>Subtotal pago único</td><td class="monto">$1,484.95</td><td></td></tr>
+        </tfoot>
+      </table>
+    </section>
+
+    <div class="total-box">
+      <div class="tlabel">Total invertido a la fecha<small>Desarrollo + pagos y wallets + infraestructura, todo pago único en MXN</small></div>
+      <div class="tnum">$37,984.95 MXN</div>
+    </div>
+
+    <section class="partida">
+      <div class="partida-head"><span class="no">04</span><h2>Costo de operación mensual</h2></div>
+      <table>
+        <thead>
+          <tr><th>Concepto</th><th class="num">Monto</th><th></th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="concepto"><b>Correo (Workspace)</b><span>Gasto recurrente activo hoy</span></td>
+            <td class="monto">$388.00 <span class="mxn">/ mes</span></td>
+            <td class="estado"><span class="sello sello--recurrente">Activo</span></td>
+          </tr>
+        </tbody>
+      </table>
+
+      <table style="margin-top:28px">
+        <thead>
+          <tr><th>Infraestructura en AWS al pasar a producción</th><th class="num">Estimado / mes</th><th></th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="concepto"><b>Amazon RDS</b><span>Base de datos administrada · instancia db.t3.micro, PostgreSQL, Single-AZ, 20 GB</span></td>
+            <td class="monto">$370.00 <span class="mxn">≈ $20.00 USD</span></td>
+            <td class="estado"><span class="sello sello--pendiente">Estimado</span></td>
+          </tr>
+          <tr>
+            <td class="concepto"><b>Amazon SES</b><span>Correo transaccional · confirmaciones y boletos, ≈ 20,000 envíos/mes</span></td>
+            <td class="monto">$37.00 <span class="mxn">≈ $2.00 USD</span></td>
+            <td class="estado"><span class="sello sello--pendiente">Estimado</span></td>
+          </tr>
+          <tr>
+            <td class="concepto"><b>AWS Lambda</b><span>Lógica de backend serverless · ≈ 2,000,000 invocaciones/mes, 512 MB</span></td>
+            <td class="monto">$111.00 <span class="mxn">≈ $6.00 USD</span></td>
+            <td class="estado"><span class="sello sello--pendiente">Estimado</span></td>
+          </tr>
+          <tr>
+            <td class="concepto"><b>API Gateway</b><span>Exposición de la API móvil y web · ≈ 2,000,000 llamadas/mes, HTTP API</span></td>
+            <td class="monto">$37.00 <span class="mxn">≈ $2.00 USD</span></td>
+            <td class="estado"><span class="sello sello--pendiente">Estimado</span></td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr><td>Subtotal AWS, escenario base</td><td class="monto">$555.00 <span class="mxn">≈ $30.00 USD</span></td><td></td></tr>
+        </tfoot>
+      </table>
+
+      <div class="total-box">
+        <div class="tlabel">Operación mensual proyectada (correo + AWS)<small>Escenario base de uso; hasta $2,053.00 MXN/mes en temporada alta de venta de boletos</small></div>
+        <div class="tnum">$943.00 MXN<small>≈ $11,316.00 MXN proyectado al año</small></div>
+      </div>
+    </section>
+
+    <section class="partida">
+      <div class="partida-head"><span class="no">05</span><h2>Roadmap — por implementar</h2></div>
+      <table>
+        <thead>
+          <tr><th>Apple Wallet</th><th class="num">Monto</th><th></th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="concepto"><b>Apple Developer Program</b><span>Cuota anual para publicar en App Store y habilitar Apple Wallet</span></td>
+            <td class="monto">$1,831.50 <span class="mxn">≈ $99.00 USD</span></td>
+            <td class="estado"><span class="sello sello--pendiente">Por pagar</span></td>
+          </tr>
+          <tr>
+            <td class="concepto"><b>Implementación Apple Wallet</b><span>Desarrollo de la integración de pases para iOS</span></td>
+            <td class="monto">$3,500.00</td>
+            <td class="estado"><span class="sello sello--pendiente">Por pagar</span></td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr><td>Subtotal Apple Wallet</td><td class="monto">$5,331.50</td><td></td></tr>
+        </tfoot>
+      </table>
+
+      <table style="margin-top:28px">
+        <thead>
+          <tr><th>Compra de periféricos</th><th class="num">Monto</th><th></th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td class="concepto"><b>Celular Philips S8325</b><span>12 GB RAM / 256 GB ROM, 6.74" · cantidad: 2</span></td>
+            <td class="monto">$7,805.60</td>
+            <td class="estado"><span class="sello sello--pendiente">Cotizado</span></td>
+          </tr>
+          <tr>
+            <td class="concepto"><b>Tablet Cubot Tab Kingkong Mini</b><span>16 GB RAM / 128 GB ROM · cantidad: 1 · oferta</span></td>
+            <td class="monto">$5,072.52</td>
+            <td class="estado"><span class="sello sello--pendiente">Cotizado</span></td>
+          </tr>
+        </tbody>
+        <tfoot>
+          <tr><td>Subtotal periféricos</td><td class="monto">$12,878.12</td><td></td></tr>
+        </tfoot>
+      </table>
+    </section>
+
+    <div class="notes">
+      <h3>Notas y supuestos</h3>
+      <ol>
+        <li>Todos los gastos ya realizados (apps Android, app web, Google Wallet, Supabase, Vercel, dominio, correo) están en pesos mexicanos.</li>
+        <li>El estimado de AWS usa un tipo de cambio referencial de $18.50 MXN por USD, porque AWS factura en dólares por defecto; verificar el tipo de cambio vigente al momento de contratar.</li>
+        <li>Los supuestos de uso de AWS (instancia de RDS, volumen de correos, invocaciones de Lambda, llamadas a la API) son una primera estimación para fase de lanzamiento; conviene afinarlos con la AWS Pricing Calculator en cuanto se defina la arquitectura final, antes de presentarlos como cifra cerrada.</li>
+        <li>El escenario de temporada alta (≈ $1,665.00 MXN/mes de AWS) contempla picos de tráfico por lanzamientos o fechas de alta venta de boletos.</li>
+        <li>Supabase y Vercel se registran aquí como pago único, tal como se indicó; si el plan contratado se renueva mensual o anualmente, ese monto debe sumarse a la operación mensual antes de presentarla a los socios.</li>
+        <li>Los nombres de las tres apps Android son referenciales (Comprador y Taquilla ya están documentadas en el proyecto); ajustar si el rol de la tercera app es distinto.</li>
+        <li>Montos presentados sin IVA, salvo que la factura correspondiente ya lo incluya.</li>
+        <li>Apple Wallet es roadmap sin cotización aún; no está incluido en ningún total de este documento.</li>
+      </ol>
+    </div>
+
+  </div>
+
+  <div class="perforation foot-perf"></div>
+  <div class="colophon">MondoTicket · Análisis de gastos y costos · folio AC-2026-001</div>
+
+</div>
+</body>
+</html>

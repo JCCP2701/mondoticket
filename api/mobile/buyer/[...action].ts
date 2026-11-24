@@ -239,6 +239,28 @@ async function findCourtesyAttempt(
     : null;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Datos de contacto del comprador para la orden. Si la app no los manda,
+// se toman del perfil del propio caller — OrkestaPay exige un correo de
+// cliente para crear el checkout, y una orden sin él fallaba hasta el
+// paso de pago (create-checkout → 502).
+async function buyerContact(
+  admin: SupabaseClient,
+  callerId: string,
+  body: any
+): Promise<{ name: string | null; email: string | null; phone: string | null }> {
+  const pick = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  let name = pick(body?.customerName);
+  let email = pick(body?.customerEmail);
+  if (!name || !email) {
+    const { data: profile } = await admin.from('profiles').select('name, email').eq('id', callerId).maybeSingle();
+    name = name || profile?.name || null;
+    email = email || profile?.email || null;
+  }
+  return { name, email, phone: pick(body?.customerPhone) };
+}
+
 function buildItemsAndSeatIds(body: any): { items: any[] | null; seatIds: string[] | null; hasItems: boolean; hasSeats: boolean } {
   const items = Array.isArray(body?.items) ? body.items : null;
   const seatIds = Array.isArray(body?.seatIds) ? body.seatIds : null;
@@ -257,14 +279,14 @@ async function checkout(req: VercelRequest, res: VercelResponse, token: string) 
   const e = requireEnv(res);
   if (!e) return;
 
-  const { eventId, customerName, customerEmail, customerPhone, idempotencyKey } = req.body ?? {};
+  const { eventId, idempotencyKey } = req.body ?? {};
   const { items, seatIds, hasItems, hasSeats } = buildItemsAndSeatIds(req.body);
   if (typeof eventId !== 'string' || (!hasItems && !hasSeats)) {
     res.status(400).json({ error: 'eventId and (items or seatIds) are required' });
     return;
   }
-  if (typeof idempotencyKey !== 'string') {
-    res.status(400).json({ error: 'idempotencyKey is required' });
+  if (typeof idempotencyKey !== 'string' || !UUID_RE.test(idempotencyKey)) {
+    res.status(400).json({ error: 'idempotencyKey is required and must be a UUID' });
     return;
   }
 
@@ -287,14 +309,16 @@ async function checkout(req: VercelRequest, res: VercelResponse, token: string) 
     return;
   }
 
+  const contact = await buyerContact(admin, caller.id, req.body);
+
   const rpcClient = callerClient(e, token);
   const { data: orderId, error } = await rpcClient.rpc('reserve_order', {
     p_event_id: eventId,
     p_organization_id: (eventRow as any).organization_id,
     p_user_id: caller.id,
-    p_customer_name: typeof customerName === 'string' && customerName ? customerName : null,
-    p_customer_email: typeof customerEmail === 'string' && customerEmail ? customerEmail : null,
-    p_customer_phone: typeof customerPhone === 'string' && customerPhone ? customerPhone : null,
+    p_customer_name: contact.name,
+    p_customer_email: contact.email,
+    p_customer_phone: contact.phone,
     p_items: hasItems ? items.map((i: any) => ({ ticket_type_id: i?.ticketTypeId ?? null, quantity: i?.quantity ?? null })) : null,
     p_seat_ids: hasSeats ? seatIds : null,
     p_idempotency_key: idempotencyKey,
@@ -324,14 +348,14 @@ async function buyFree(req: VercelRequest, res: VercelResponse, token: string) {
   const e = requireEnv(res);
   if (!e) return;
 
-  const { eventId, customerName, customerEmail, customerPhone, idempotencyKey } = req.body ?? {};
+  const { eventId, idempotencyKey } = req.body ?? {};
   const { items, seatIds, hasItems, hasSeats } = buildItemsAndSeatIds(req.body);
   if (typeof eventId !== 'string' || (!hasItems && !hasSeats)) {
     res.status(400).json({ error: 'eventId and (items or seatIds) are required' });
     return;
   }
-  if (typeof idempotencyKey !== 'string') {
-    res.status(400).json({ error: 'idempotencyKey is required' });
+  if (typeof idempotencyKey !== 'string' || !UUID_RE.test(idempotencyKey)) {
+    res.status(400).json({ error: 'idempotencyKey is required and must be a UUID' });
     return;
   }
 
@@ -354,14 +378,16 @@ async function buyFree(req: VercelRequest, res: VercelResponse, token: string) {
     return;
   }
 
+  const contact = await buyerContact(admin, caller.id, req.body);
+
   const rpcClient = callerClient(e, token);
   const { data: orderId, error } = await rpcClient.rpc('create_order_and_tickets', {
     p_event_id: eventId,
     p_organization_id: (eventRow as any).organization_id,
     p_user_id: caller.id,
-    p_customer_name: typeof customerName === 'string' && customerName ? customerName : null,
-    p_customer_email: typeof customerEmail === 'string' && customerEmail ? customerEmail : null,
-    p_customer_phone: typeof customerPhone === 'string' && customerPhone ? customerPhone : null,
+    p_customer_name: contact.name,
+    p_customer_email: contact.email,
+    p_customer_phone: contact.phone,
     p_payment_reference: `free_${caller.id}_${idempotencyKey}`,
     p_items: hasItems ? items.map((i: any) => ({ ticket_type_id: i?.ticketTypeId ?? null, quantity: i?.quantity ?? null })) : null,
     p_seat_ids: hasSeats ? seatIds : null,

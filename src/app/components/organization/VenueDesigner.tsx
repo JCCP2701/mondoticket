@@ -142,39 +142,53 @@ export default function VenueDesigner() {
         setCourtesyTarget(target);
 
         if (target != null && target > 0) {
-            if (!existingCourtesy) {
-                const hasSeats = nonCourtesyTypes.some((t) => t.hasSeatMap);
-                if (!hasSeats) {
-                    // Aforo general: hay que restarle el hueco a los tipos
-                    // pagados existentes ANTES de crear Cortesía, si no, el
-                    // total del evento crece en vez de mantenerse.
-                    await adjustGeneralTypesForCourtesyDelta(nonCourtesyTypes, target);
+            try {
+                if (!existingCourtesy) {
+                    const hasSeats = nonCourtesyTypes.some((t) => t.hasSeatMap);
+                    if (!hasSeats) {
+                        // Aforo general: hay que restarle el hueco a los tipos
+                        // pagados existentes ANTES de crear Cortesía, si no, el
+                        // total del evento crece en vez de mantenerse.
+                        await adjustGeneralTypesForCourtesyDelta(nonCourtesyTypes, target);
+                    }
+                    await dataService.createEventTicketType({
+                        eventId: loadedEvent.id,
+                        name: COURTESY_TYPE_NAME,
+                        price: 0,
+                        // Con asientos: la capacidad real la controla el trigger
+                        // de event_seats según lo que se pinte (tope 1 mientras
+                        // no hay ningún asiento pintado, check(capacity>0) obliga
+                        // a un valor positivo) — pintar un asiento existente ya
+                        // se lo "quita" a su tipo anterior, sin tocar totales.
+                        // Sin asientos: la capacidad ES el número del contrato.
+                        capacity: hasSeats ? 1 : target,
+                        hasSeatMap: hasSeats,
+                    });
+                    return loadEvent(); // recarga con el tipo ya creado
+                } else if (!existingCourtesy.hasSeatMap) {
+                    const synced = Math.max(target, existingCourtesy.sold);
+                    const delta = synced - existingCourtesy.capacity;
+                    if (delta !== 0) {
+                        // delta > 0: el contrato pide más cortesías, hay que
+                        // quitarle (más) a los tipos pagados. delta < 0: el
+                        // contrato pide menos, se les devuelve lo que sobra.
+                        await adjustGeneralTypesForCourtesyDelta(nonCourtesyTypes, delta);
+                        await dataService.updateEventTicketType(existingCourtesy.id, { capacity: synced });
+                        return loadEvent(); // recarga con la capacidad ya sincronizada
+                    }
                 }
-                await dataService.createEventTicketType({
-                    eventId: loadedEvent.id,
-                    name: COURTESY_TYPE_NAME,
-                    price: 0,
-                    // Con asientos: la capacidad real la controla el trigger
-                    // de event_seats según lo que se pinte (tope 1 mientras
-                    // no hay ningún asiento pintado, check(capacity>0) obliga
-                    // a un valor positivo) — pintar un asiento existente ya
-                    // se lo "quita" a su tipo anterior, sin tocar totales.
-                    // Sin asientos: la capacidad ES el número del contrato.
-                    capacity: hasSeats ? 1 : target,
-                    hasSeatMap: hasSeats,
-                });
-                return loadEvent(); // recarga con el tipo ya creado
-            } else if (!existingCourtesy.hasSeatMap) {
-                const synced = Math.max(target, existingCourtesy.sold);
-                const delta = synced - existingCourtesy.capacity;
-                if (delta !== 0) {
-                    // delta > 0: el contrato pide más cortesías, hay que
-                    // quitarle (más) a los tipos pagados. delta < 0: el
-                    // contrato pide menos, se les devuelve lo que sobra.
-                    await adjustGeneralTypesForCourtesyDelta(nonCourtesyTypes, delta);
-                    await dataService.updateEventTicketType(existingCourtesy.id, { capacity: synced });
-                    return loadEvent(); // recarga con la capacidad ya sincronizada
-                }
+                setCourtesyLimitMessage("");
+            } catch (err: any) {
+                // Lo más probable: el contrato de cortesía de esta
+                // organización dejaría menos del 60% del aforo con precio
+                // (ver trigger validate_ticket_type_payable_ratio) — se
+                // avisa en vez de dejar la página en blanco, y se sigue
+                // cargando el evento tal como está (sin el ajuste).
+                setCourtesyLimitMessage(
+                    String(err?.message ?? '').includes('TICKET_TYPES_PAYABLE_RATIO')
+                        ? 'El contrato de cortesía de esta organización dejaría menos del 60% del aforo con precio mayor a $0 — ajusta el contrato o la capacidad del evento para poder sincronizar las cortesías.'
+                        : (err?.message || 'No se pudo sincronizar el tipo de boleto de cortesía.')
+                );
             }
         }
 

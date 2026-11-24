@@ -70,6 +70,73 @@ export interface EventRecord {
     // (fee de preventa, cualquier canal). null = sin restricción, venta
     // abierta siempre.
     generalSaleDate: string | null;
+    // null = este evento ES el show (padre, y también una función real con
+    // su propia fecha/boletos). Con valor = esta fila es una función
+    // adicional de ese show. name/description/category/imageUrl de una
+    // función-hija siempre coinciden con los del padre (se heredan al
+    // crearse y su edición directa está bloqueada a nivel de DB — ver
+    // 0048_event_series_and_gallery.sql).
+    seriesParentId: string | null;
+    eventTime: string | null;
+    doorsTime: string | null;
+}
+
+export interface EventImage {
+    id: string;
+    url: string;
+    sortOrder: number;
+}
+
+export interface VenueRecord {
+    id: string;
+    name: string;
+    address: string | null;
+    city: string | null;
+}
+
+// Una fecha/función concreta dentro de un show, tal como se muestra en el
+// selector de fecha de la página pública de preview.
+export interface EventFunctionSummary {
+    id: string;
+    date: string;
+    eventTime: string | null;
+    status: EventRecord['status'];
+    venueName: string;
+    priceFrom: number | null;
+    soldOut: boolean;
+}
+
+// Un show agrupado (padre + todas sus funciones), para los listados
+// públicos (home, /events) — una sola tarjeta por show, nunca una por
+// función.
+export interface EventSeriesSummary {
+    id: string; // id del evento padre
+    organizationId: string;
+    name: string;
+    description: string | null;
+    category: string | null;
+    coverImageUrl: string | null;
+    images: EventImage[];
+    priceFrom: number | null;
+    nextDate: string | null;
+    nextVenueName: string;
+    status: EventRecord['status'];
+    // Vendido/aforo agregado de todas las funciones del show — usado para
+    // mostrar un badge de urgencia ("Agotándose") en los listados públicos.
+    soldRatio: number;
+    functions: EventFunctionSummary[];
+}
+
+// Un show con el detalle completo de cada función (ticketTypes incluidos),
+// para la página pública de preview.
+export interface EventSeriesDetail {
+    id: string; // id del evento padre
+    organizationId: string;
+    name: string;
+    description: string | null;
+    category: string | null;
+    images: EventImage[];
+    functions: EventRecord[];
 }
 
 export interface SeatRecord {
@@ -262,7 +329,44 @@ function mapEvent(row: any): EventRecord {
         hasSeatMap: (row.event_ticket_types ?? []).some((t: any) => t.has_seat_map),
         imageUrl: row.image_url ?? null,
         generalSaleDate: row.general_sale_date ?? null,
+        seriesParentId: row.series_parent_id ?? null,
+        eventTime: row.event_time ?? null,
+        doorsTime: row.doors_time ?? null,
     };
+}
+
+function eventToFunctionSummary(e: EventRecord): EventFunctionSummary {
+    // Los tipos de cortesía (precio $0) no se ofrecen al público -- se
+    // excluyen tanto del precio mostrado como de la disponibilidad, para
+    // que "desde $X" y "agotado" reflejen solo lo que de verdad se vende.
+    const sellable = e.ticketTypes.filter((t) => t.price > 0);
+    const prices = sellable.map((t) => t.price);
+    const soldOut = sellable.length === 0 || sellable.every((t) => t.sold >= t.capacity);
+    return {
+        id: e.id,
+        date: e.date,
+        eventTime: e.eventTime,
+        status: e.status,
+        venueName: e.venueName,
+        priceFrom: prices.length > 0 ? Math.min(...prices) : null,
+        soldOut,
+    };
+}
+
+async function getEventImagesByParents(parentIds: string[]): Promise<Map<string, EventImage[]>> {
+    const { data, error } = await supabase
+        .from('event_images')
+        .select('id, event_id, url, sort_order')
+        .in('event_id', parentIds)
+        .order('sort_order');
+    if (error) throw error;
+    const map = new Map<string, EventImage[]>();
+    for (const row of data ?? []) {
+        const list = map.get(row.event_id) ?? [];
+        list.push({ id: row.id, url: row.url, sortOrder: row.sort_order });
+        map.set(row.event_id, list);
+    }
+    return map;
 }
 
 function mapSeat(row: any): SeatRecord {
@@ -278,7 +382,7 @@ function mapSeat(row: any): SeatRecord {
     };
 }
 
-const EVENT_SELECT = 'id, organization_id, name, description, category, venue_id, event_date, status, image_url, general_sale_date, venues(name), event_ticket_types(id, name, description, price, capacity, sold, has_seat_map)';
+const EVENT_SELECT = 'id, organization_id, name, description, category, venue_id, event_date, event_time, doors_time, status, image_url, general_sale_date, series_parent_id, venues(name), event_ticket_types(id, name, description, price, capacity, sold, has_seat_map)';
 
 // ─── Sales time-series bucketing helpers (getOrganizationSalesDetail) ─────────
 // A bare `new Date('2026-08-30')` parses as UTC midnight per the ECMAScript
@@ -501,6 +605,134 @@ export const dataService = {
         return mapEvent(data);
     },
 
+    // Agrupa eventos (funciones) por show para los listados públicos: cada
+    // show (series_parent_id null) aparece como UNA sola entrada, con sus
+    // funciones/fechas anidadas, en vez de una tarjeta duplicada por fecha.
+    async getPublicEventSeries(): Promise<EventSeriesSummary[]> {
+        const events = await dataService.getEvents();
+        const parentIds = events.filter((e) => e.seriesParentId === null).map((e) => e.id);
+        const images = parentIds.length > 0 ? await getEventImagesByParents(parentIds) : new Map<string, EventImage[]>();
+
+        const groups = new Map<string, EventRecord[]>();
+        for (const e of events) {
+            const key = e.seriesParentId ?? e.id;
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key)!.push(e);
+        }
+
+        const series: EventSeriesSummary[] = [];
+        for (const [parentId, members] of groups) {
+            const parent = members.find((m) => m.id === parentId) ?? members[0];
+            const functions = members
+                .slice()
+                .sort((a, b) => a.date.localeCompare(b.date))
+                .map(eventToFunctionSummary);
+            const pricesFrom = functions.map((f) => f.priceFrom).filter((p): p is number => p !== null);
+            const upcoming = functions.filter((f) => f.status === 'upcoming');
+            const next = (upcoming.length > 0 ? upcoming : functions)[0] ?? null;
+            const allTypes = members.flatMap((m) => m.ticketTypes);
+            const totalCapacity = allTypes.reduce((s, t) => s + t.capacity, 0);
+            const totalSold = allTypes.reduce((s, t) => s + t.sold, 0);
+
+            series.push({
+                id: parentId,
+                organizationId: parent.organizationId,
+                name: parent.name,
+                description: parent.description,
+                category: parent.category,
+                coverImageUrl: parent.imageUrl,
+                images: images.get(parentId) ?? [],
+                priceFrom: pricesFrom.length > 0 ? Math.min(...pricesFrom) : null,
+                nextDate: next?.date ?? null,
+                nextVenueName: next?.venueName ?? parent.venueName,
+                status: upcoming.length > 0 ? 'upcoming' : parent.status,
+                soldRatio: totalCapacity > 0 ? totalSold / totalCapacity : 0,
+                functions,
+            });
+        }
+        return series.sort((a, b) => (a.nextDate ?? '').localeCompare(b.nextDate ?? ''));
+    },
+
+    // Resuelve el show completo (padre + todas sus funciones + galería) a
+    // partir de CUALQUIER id de función (padre o hija) — robusto ante
+    // enlaces directos a una fecha específica.
+    async getEventSeriesDetail(anyEventId: string): Promise<EventSeriesDetail | null> {
+        const { data: anchor, error: anchorError } = await supabase
+            .from('events')
+            .select('id, series_parent_id')
+            .eq('id', anyEventId)
+            .single();
+        if (anchorError || !anchor) return null;
+        const parentId: string = anchor.series_parent_id ?? anchor.id;
+
+        const { data: rows, error: rowsError } = await supabase
+            .from('events')
+            .select(EVENT_SELECT)
+            .or(`id.eq.${parentId},series_parent_id.eq.${parentId}`)
+            .order('event_date');
+        if (rowsError) throw rowsError;
+
+        const functions = (rows ?? []).map(mapEvent);
+        const parent = functions.find((f) => f.id === parentId);
+        if (!parent) return null;
+
+        const images = await getEventImagesByParents([parentId]);
+
+        return {
+            id: parentId,
+            organizationId: parent.organizationId,
+            name: parent.name,
+            description: parent.description,
+            category: parent.category,
+            images: images.get(parentId) ?? [],
+            functions,
+        };
+    },
+
+    // Shows propios de la organización (series_parent_id null) — para el
+    // selector "a qué show le agrego una función" en el panel.
+    async getShowsByOrganization(orgId: string): Promise<EventRecord[]> {
+        const { data, error } = await supabase
+            .from('events')
+            .select(EVENT_SELECT)
+            .eq('organization_id', orgId)
+            .is('series_parent_id', null)
+            .order('event_date');
+        if (error) throw error;
+        return (data ?? []).map(mapEvent);
+    },
+
+    // Estado de venta (preventa / venta general) por evento — vía RPC
+    // security definer porque depende de organizations.preventa_duration_*,
+    // una tabla con RLS restringida a miembros de la organización (ver
+    // 0050_event_sale_status.sql). Usado por el buscador público para
+    // mostrar el badge "Preventa".
+    async getSaleStatus(eventIds: string[]): Promise<Map<string, { isPreventa: boolean; onSale: boolean }>> {
+        const map = new Map<string, { isPreventa: boolean; onSale: boolean }>();
+        if (eventIds.length === 0) return map;
+        const { data, error } = await supabase.rpc('get_events_sale_status', { p_event_ids: eventIds });
+        if (error) throw error;
+        for (const row of data ?? []) {
+            map.set(row.event_id, { isPreventa: row.is_preventa, onSale: row.on_sale });
+        }
+        return map;
+    },
+
+    async getVenuesByOrganization(orgId: string): Promise<VenueRecord[]> {
+        const { data, error } = await supabase
+            .from('venues')
+            .select('id, name, address, city')
+            .eq('organization_id', orgId)
+            .order('name');
+        if (error) throw error;
+        return (data ?? []).map((row: any) => ({
+            id: row.id,
+            name: row.name,
+            address: row.address ?? null,
+            city: row.city ?? null,
+        }));
+    },
+
     async createEvent(input: {
         organizationId: string;
         name: string;
@@ -509,8 +741,10 @@ export const dataService = {
         venueName: string;
         venueAddress: string;
         date: string;
+        time?: string;
+        doorsTime?: string;
         instructions?: string;
-        imageUrl?: string | null;
+        imageUrls: string[];
         // Opcional: fecha en que arranca la venta general. Si el contrato
         // de la organización tiene preventa configurada, la ventana previa
         // se calcula automáticamente a partir de esta fecha (ver RPCs
@@ -535,8 +769,77 @@ export const dataService = {
                 description: input.description,
                 category: input.category,
                 event_date: input.date,
+                event_time: input.time ?? null,
+                doors_time: input.doorsTime ?? null,
                 instructions: input.instructions,
-                image_url: input.imageUrl ?? null,
+                general_sale_date: input.generalSaleDate ?? null,
+            })
+            .select('*')
+            .single();
+        if (eventError) throw eventError;
+
+        const { error: typesError } = await supabase.from('event_ticket_types').insert(
+            input.ticketTypes.map((t, i) => ({
+                event_id: event.id,
+                name: t.name,
+                description: t.description ?? null,
+                price: t.price,
+                capacity: t.capacity,
+                has_seat_map: t.hasSeatMap,
+                sort_order: i,
+            }))
+        );
+        if (typesError) throw typesError;
+
+        if (input.imageUrls.length > 0) {
+            await dataService.addEventImages(event.id, input.imageUrls);
+        }
+
+        const created = await dataService.getEventById(event.id);
+        if (!created) throw new Error('Failed to load created event');
+        return created;
+    },
+
+    // Agrega una función/fecha adicional a un show ya existente.
+    // name/description/category/imageUrl se heredan del padre vía trigger
+    // de DB (events_before_insert_series) — no se envían aquí.
+    async addEventFunction(input: {
+        seriesParentId: string;
+        organizationId: string;
+        venueId?: string;
+        newVenue?: { name: string; address: string; city?: string };
+        date: string;
+        time?: string;
+        doorsTime?: string;
+        generalSaleDate?: string | null;
+        ticketTypes: { name: string; description?: string; price: number; capacity: number; hasSeatMap: boolean }[];
+    }): Promise<EventRecord> {
+        let venueId = input.venueId;
+        if (!venueId) {
+            if (!input.newVenue) throw new Error('venueId o newVenue son requeridos');
+            const { data: venue, error: venueError } = await supabase
+                .from('venues')
+                .insert({
+                    organization_id: input.organizationId,
+                    name: input.newVenue.name,
+                    address: input.newVenue.address,
+                    city: input.newVenue.city ?? null,
+                })
+                .select('*')
+                .single();
+            if (venueError) throw venueError;
+            venueId = venue.id;
+        }
+
+        const { data: event, error: eventError } = await supabase
+            .from('events')
+            .insert({
+                organization_id: input.organizationId,
+                venue_id: venueId,
+                series_parent_id: input.seriesParentId,
+                event_date: input.date,
+                event_time: input.time ?? null,
+                doors_time: input.doorsTime ?? null,
                 general_sale_date: input.generalSaleDate ?? null,
             })
             .select('*')
@@ -557,7 +860,7 @@ export const dataService = {
         if (typesError) throw typesError;
 
         const created = await dataService.getEventById(event.id);
-        if (!created) throw new Error('Failed to load created event');
+        if (!created) throw new Error('Failed to load created event function');
         return created;
     },
 
@@ -622,15 +925,72 @@ export const dataService = {
         return data.publicUrl;
     },
 
-    async updateEvent(id: string, input: { name?: string; description?: string; category?: string; imageUrl?: string | null; generalSaleDate?: string | null }): Promise<void> {
+    async updateEvent(id: string, input: {
+        name?: string; description?: string; category?: string; imageUrl?: string | null;
+        generalSaleDate?: string | null; venueId?: string; date?: string;
+        eventTime?: string | null; doorsTime?: string | null;
+    }): Promise<void> {
         const patch: Record<string, unknown> = {};
         if (input.name !== undefined) patch.name = input.name;
         if (input.description !== undefined) patch.description = input.description;
         if (input.category !== undefined) patch.category = input.category;
         if (input.imageUrl !== undefined) patch.image_url = input.imageUrl;
         if (input.generalSaleDate !== undefined) patch.general_sale_date = input.generalSaleDate;
+        if (input.venueId !== undefined) patch.venue_id = input.venueId;
+        if (input.date !== undefined) patch.event_date = input.date;
+        if (input.eventTime !== undefined) patch.event_time = input.eventTime;
+        if (input.doorsTime !== undefined) patch.doors_time = input.doorsTime;
         const { error } = await supabase.from('events').update(patch).eq('id', id);
         if (error) throw error;
+    },
+
+    // ─── Galería de fotos (siempre sobre el evento padre) ──────────────────
+    async getEventImages(eventId: string): Promise<EventImage[]> {
+        const { data, error } = await supabase
+            .from('event_images')
+            .select('id, url, sort_order')
+            .eq('event_id', eventId)
+            .order('sort_order');
+        if (error) throw error;
+        return (data ?? []).map((row: any) => ({ id: row.id, url: row.url, sortOrder: row.sort_order }));
+    },
+
+    // Agrega fotos a la galería y, si el show no tenía portada todavía,
+    // sincroniza events.image_url con la primera (la cascada de
+    // 0048_event_series_and_gallery.sql la propaga sola a las funciones hijas).
+    async addEventImages(eventId: string, urls: string[]): Promise<void> {
+        if (urls.length === 0) return;
+        const existing = await dataService.getEventImages(eventId);
+        const startOrder = existing.length;
+        const { error } = await supabase.from('event_images').insert(
+            urls.map((url, i) => ({ event_id: eventId, url, sort_order: startOrder + i }))
+        );
+        if (error) throw error;
+        if (existing.length === 0) {
+            await dataService.updateEvent(eventId, { imageUrl: urls[0] });
+        }
+    },
+
+    async removeEventImage(imageId: string): Promise<void> {
+        const { data: image, error: fetchError } = await supabase
+            .from('event_images')
+            .select('event_id')
+            .eq('id', imageId)
+            .single();
+        if (fetchError) throw fetchError;
+        const { error } = await supabase.from('event_images').delete().eq('id', imageId);
+        if (error) throw error;
+
+        const remaining = await dataService.getEventImages(image.event_id);
+        await dataService.updateEvent(image.event_id, { imageUrl: remaining[0]?.url ?? null });
+    },
+
+    async reorderEventImages(eventId: string, orderedImageIds: string[]): Promise<void> {
+        await Promise.all(
+            orderedImageIds.map((id, i) => supabase.from('event_images').update({ sort_order: i }).eq('id', id))
+        );
+        const images = await dataService.getEventImages(eventId);
+        await dataService.updateEvent(eventId, { imageUrl: images[0]?.url ?? null });
     },
 
     // Users (profiles) — readable by the profile owner or a superadmin (RLS-enforced)

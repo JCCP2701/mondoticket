@@ -419,8 +419,10 @@ async function sell(req: VercelRequest, res: VercelResponse, eventId: string, to
     res.status(400).json({ error: "paymentMethod must be 'cash' or 'card'" });
     return;
   }
-  if (typeof idempotencyKey !== 'string') {
-    res.status(400).json({ error: 'idempotencyKey is required' });
+  // p_idempotency_key is a uuid column — a non-UUID string would surface as
+  // a raw Postgres cast error (500) instead of a client error.
+  if (typeof idempotencyKey !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
+    res.status(400).json({ error: 'idempotencyKey is required and must be a UUID' });
     return;
   }
 
