@@ -207,6 +207,45 @@ export interface BrokerTransaction {
     commissionAmount: number;
 }
 
+// Pipeline de ventas del super admin: tanto las etapas como los campos de un
+// lead son administrables desde la UI, así que los valores de cada lead
+// viven en `customFields` (jsonb en la BD) y `LeadFieldDefinition` es la
+// única fuente de verdad de qué campos existen y a qué columna de
+// `Organization` se mapean (ver trigger `leads_before_write` en
+// 0051_sales_pipeline.sql).
+export interface LeadPipelineStage {
+    id: string;
+    name: string;
+    stageType: 'open' | 'won' | 'lost';
+    color: string | null;
+    sortOrder: number;
+}
+
+export type LeadFieldType = 'text' | 'textarea' | 'number' | 'email' | 'phone' | 'date' | 'select';
+export type LeadOrgFieldMapping = 'name' | 'legal_name' | 'rfc' | 'address' | 'contact_name' | 'contact_email' | 'contact_phone';
+
+export interface LeadFieldDefinition {
+    id: string;
+    fieldKey: string;
+    label: string;
+    fieldType: LeadFieldType;
+    options: string[] | null;
+    mapsToOrgField: LeadOrgFieldMapping | null;
+    required: boolean;
+    showOnCard: boolean;
+    sortOrder: number;
+}
+
+export interface Lead {
+    id: string;
+    displayName: string;
+    stageId: string;
+    customFields: Record<string, string>;
+    convertedOrganizationId: string | null;
+    createdAt: string;
+    updatedAt: string;
+}
+
 export interface PromoterTerms {
     id: string;
     promoterProfileId: string;
@@ -1969,5 +2008,150 @@ export const dataService = {
         const { data, error } = await supabase.from('profiles').select('id, name, email, role').eq('email', email).maybeSingle();
         if (error || !data) return null;
         return data as any;
+    },
+
+    // Sales pipeline (leads/prospectos → conversión a organización)
+    async getLeadPipelineStages(): Promise<LeadPipelineStage[]> {
+        const { data, error } = await supabase.from('lead_pipeline_stages').select('*').order('sort_order');
+        if (error) throw error;
+        return (data ?? []).map((row: any) => ({
+            id: row.id,
+            name: row.name,
+            stageType: row.stage_type,
+            color: row.color,
+            sortOrder: row.sort_order,
+        }));
+    },
+
+    async createLeadPipelineStage(input: { name: string; stageType: LeadPipelineStage['stageType']; color?: string | null; sortOrder: number }): Promise<void> {
+        const { error } = await supabase.from('lead_pipeline_stages').insert({
+            name: input.name,
+            stage_type: input.stageType,
+            color: input.color ?? null,
+            sort_order: input.sortOrder,
+        });
+        if (error) throw error;
+    },
+
+    async updateLeadPipelineStage(id: string, input: { name: string; stageType: LeadPipelineStage['stageType']; color?: string | null }): Promise<void> {
+        const { error } = await supabase.from('lead_pipeline_stages').update({
+            name: input.name,
+            stage_type: input.stageType,
+            color: input.color ?? null,
+        }).eq('id', id);
+        if (error) throw error;
+    },
+
+    async deleteLeadPipelineStage(id: string): Promise<void> {
+        const { error } = await supabase.from('lead_pipeline_stages').delete().eq('id', id);
+        if (error) throw error;
+    },
+
+    async reorderLeadPipelineStages(orderedIds: string[]): Promise<void> {
+        await Promise.all(orderedIds.map((id, index) =>
+            supabase.from('lead_pipeline_stages').update({ sort_order: index }).eq('id', id)
+        ));
+    },
+
+    async getLeadFields(): Promise<LeadFieldDefinition[]> {
+        const { data, error } = await supabase.from('lead_fields').select('*').order('sort_order');
+        if (error) throw error;
+        return (data ?? []).map((row: any) => ({
+            id: row.id,
+            fieldKey: row.field_key,
+            label: row.label,
+            fieldType: row.field_type,
+            options: row.options,
+            mapsToOrgField: row.maps_to_org_field,
+            required: row.required,
+            showOnCard: row.show_on_card,
+            sortOrder: row.sort_order,
+        }));
+    },
+
+    async createLeadField(input: {
+        fieldKey: string; label: string; fieldType: LeadFieldType; options?: string[] | null;
+        mapsToOrgField?: LeadOrgFieldMapping | null; required: boolean; showOnCard: boolean; sortOrder: number;
+    }): Promise<void> {
+        const { error } = await supabase.from('lead_fields').insert({
+            field_key: input.fieldKey,
+            label: input.label,
+            field_type: input.fieldType,
+            options: input.options ?? null,
+            maps_to_org_field: input.mapsToOrgField ?? null,
+            required: input.required,
+            show_on_card: input.showOnCard,
+            sort_order: input.sortOrder,
+        });
+        if (error) throw error;
+    },
+
+    async updateLeadField(id: string, input: {
+        label: string; fieldType: LeadFieldType; options?: string[] | null;
+        mapsToOrgField?: LeadOrgFieldMapping | null; required: boolean; showOnCard: boolean;
+    }): Promise<void> {
+        const { error } = await supabase.from('lead_fields').update({
+            label: input.label,
+            field_type: input.fieldType,
+            options: input.options ?? null,
+            maps_to_org_field: input.mapsToOrgField ?? null,
+            required: input.required,
+            show_on_card: input.showOnCard,
+        }).eq('id', id);
+        if (error) throw error;
+    },
+
+    async deleteLeadField(id: string): Promise<void> {
+        const { error } = await supabase.from('lead_fields').delete().eq('id', id);
+        if (error) throw error;
+    },
+
+    async getLeads(): Promise<Lead[]> {
+        const { data, error } = await supabase.from('leads').select('*').order('created_at');
+        if (error) throw error;
+        return (data ?? []).map((row: any) => ({
+            id: row.id,
+            displayName: row.display_name,
+            stageId: row.stage_id,
+            customFields: row.custom_fields ?? {},
+            convertedOrganizationId: row.converted_organization_id,
+            createdAt: row.created_at,
+            updatedAt: row.updated_at,
+        }));
+    },
+
+    async createLead(input: { stageId: string; customFields: Record<string, string> }): Promise<Lead> {
+        const { data, error } = await supabase.from('leads').insert({
+            stage_id: input.stageId,
+            custom_fields: input.customFields,
+        }).select('*').single();
+        if (error) throw error;
+        return {
+            id: data.id,
+            displayName: data.display_name,
+            stageId: data.stage_id,
+            customFields: data.custom_fields ?? {},
+            convertedOrganizationId: data.converted_organization_id,
+            createdAt: data.created_at,
+            updatedAt: data.updated_at,
+        };
+    },
+
+    // Puede lanzar un error cuyo `message` incluye "LEAD_MISSING_ORG_NAME"
+    // cuando se mueve el lead a una etapa "won" sin un campo mapeado a
+    // "Nombre" con valor — la UI debe mostrar ese caso de forma legible en
+    // vez de un error genérico (mismo patrón que TICKET_TYPES_PAYABLE_RATIO
+    // en VenueDesigner.tsx).
+    async updateLead(id: string, input: { stageId?: string; customFields?: Record<string, string> }): Promise<void> {
+        const payload: Record<string, unknown> = {};
+        if (input.stageId !== undefined) payload.stage_id = input.stageId;
+        if (input.customFields !== undefined) payload.custom_fields = input.customFields;
+        const { error } = await supabase.from('leads').update(payload).eq('id', id);
+        if (error) throw error;
+    },
+
+    async deleteLead(id: string): Promise<void> {
+        const { error } = await supabase.from('leads').delete().eq('id', id);
+        if (error) throw error;
     },
 };

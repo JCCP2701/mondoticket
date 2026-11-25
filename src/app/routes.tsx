@@ -36,6 +36,7 @@ import AdminOrganizations from "./components/admin/AdminOrganizations";
 import AdminFinances from "./components/admin/AdminFinances";
 import AdminSettings from "./components/admin/AdminSettings";
 import AdminBrokers from "./components/admin/AdminBrokers";
+import AdminLeads from "./components/admin/AdminLeads";
 import BrokerDashboard from "./components/broker/BrokerDashboard";
 import OrganizationLayout from "./components/organization/OrganizationLayout";
 import VenueDesigner from "./components/organization/VenueDesigner";
@@ -93,6 +94,7 @@ export const router = createBrowserRouter([
                 ),
                 children: [
                     { index: true, Component: SuperAdminDashboard },
+                    { path: "leads", Component: AdminLeads },
                     { path: "organizations", Component: AdminOrganizations },
                     { path: "users", Component: AdminUserManagement },
                     { path: "finances", Component: AdminFinances },

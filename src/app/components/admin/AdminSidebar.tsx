@@ -9,6 +9,7 @@ import {
     Handshake,
     Megaphone,
     Ticket,
+    Target,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import {
@@ -27,6 +28,7 @@ import "../landing/landing-theme.css";
 
 const MENU_ITEMS = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, path: '/admin' },
+    { id: 'leads', label: 'Pipeline de Ventas', icon: Target, path: '/admin/leads' },
     { id: 'organizations', label: 'Organizaciones', icon: Building2, path: '/admin/organizations' },
     { id: 'users', label: 'Usuarios', icon: Users, path: '/admin/users' },
     { id: 'brokers', label: 'Brokers', icon: Handshake, path: '/admin/brokers' },
