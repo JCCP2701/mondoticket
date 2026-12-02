@@ -1,17 +1,28 @@
 import { useEffect, useMemo, useState } from "react";
-import { Handshake, LogOut, Wallet, Calendar, Building2, ChevronDown, ChevronRight, Receipt } from "lucide-react";
+import { Handshake, LogOut, Wallet, Calendar, Building2, ChevronDown, ChevronRight, Receipt, Plus, MessageSquare, X } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
 import { useAuth } from "../../context/AuthContext";
-import { dataService, BrokerTransaction } from "../../services/dataService";
+import {
+    dataService, BrokerTransaction, Lead, LeadFieldDefinition, LeadNeed, LeadPipelineStage,
+} from "../../services/dataService";
 import { StatCard } from "../shared/dashboard/StatCard";
 import { StatCardGrid } from "../shared/dashboard/StatCardGrid";
 import { ChartCard } from "../shared/dashboard/ChartCard";
 import { DashboardTableCard } from "../shared/dashboard/DashboardTableCard";
 import { ChartTooltip, ChartTooltipContent, type ChartConfig } from "../ui/chart";
+import { StatusBadge, type Status } from "../shared/dashboard/StatusBadge";
+import { LeadFormModal } from "../shared/LeadFieldsForm";
+import { LeadNeedsPanel } from "../shared/LeadNeedsPanel";
 
 const BASIS_LABEL: Record<BrokerTransaction['commissionBasis'], string> = {
     ticket_revenue: 'venta de boletos',
     platform_fee: 'fee de la plataforma',
+};
+
+const REVIEW_STATUS_BADGE: Record<Lead['reviewStatus'], { status: Status; label: string }> = {
+    pending_review: { status: 'warning', label: 'Pendiente de validar' },
+    approved: { status: 'good', label: 'Aprobado' },
+    rejected: { status: 'critical', label: 'Rechazado' },
 };
 
 function money(n: number): string {
@@ -24,12 +35,44 @@ export default function BrokerDashboard() {
     const [loading, setLoading] = useState(true);
     const [expandedOrgId, setExpandedOrgId] = useState<string | null>(null);
 
+    const [leads, setLeads] = useState<Lead[]>([]);
+    const [leadFields, setLeadFields] = useState<LeadFieldDefinition[]>([]);
+    const [leadStages, setLeadStages] = useState<LeadPipelineStage[]>([]);
+    const [leadNeeds, setLeadNeeds] = useState<LeadNeed[]>([]);
+    const [showNewLead, setShowNewLead] = useState(false);
+    const [needsModalLead, setNeedsModalLead] = useState<Lead | null>(null);
+
+    const loadLeadsData = () => {
+        Promise.all([
+            dataService.getLeads(),
+            dataService.getLeadFields(),
+            dataService.getLeadPipelineStages(),
+            dataService.getLeadNeeds(),
+        ]).then(([l, f, s, n]) => {
+            setLeads(l);
+            setLeadFields(f);
+            setLeadStages(s);
+            setLeadNeeds(n);
+        });
+    };
+
     useEffect(() => {
         dataService.getBrokerTransactions().then((rows) => {
             setTransactions(rows);
             setLoading(false);
         });
+        loadLeadsData();
     }, []);
+
+    const stageNameById = useMemo(() => new Map(leadStages.map((s) => [s.id, s.name])), [leadStages]);
+    const needsByLead = useMemo(() => {
+        const map = new Map<string, LeadNeed[]>();
+        for (const n of leadNeeds) {
+            if (!map.has(n.leadId)) map.set(n.leadId, []);
+            map.get(n.leadId)!.push(n);
+        }
+        return map;
+    }, [leadNeeds]);
 
     const now = new Date();
     const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
@@ -258,7 +301,83 @@ export default function BrokerDashboard() {
                             </table>
                     </div>
                 </DashboardTableCard>
+
+                <div className="space-y-4">
+                    <div className="flex items-center justify-between flex-wrap gap-3">
+                        <div>
+                            <h2 className="text-2xl font-bold tracking-tight">Mis Prospectos</h2>
+                            <p className="text-muted-foreground mt-1">Sube un prospecto para que el super admin lo valide y, si procede, lo convierta en cliente.</p>
+                        </div>
+                        <button onClick={() => setShowNewLead(true)} className="flex items-center gap-2 px-5 py-2.5 bg-primary text-white rounded-xl font-bold text-sm">
+                            <Plus className="w-4 h-4" /> Nuevo prospecto
+                        </button>
+                    </div>
+
+                    <DashboardTableCard
+                        title="Tus prospectos"
+                        subtitle="Estatus y etapa actual de cada uno"
+                        isEmpty={leads.length === 0}
+                        emptyMessage="Todavía no has subido ningún prospecto."
+                    >
+                        <div className="divide-y divide-border">
+                            {leads.map((lead) => {
+                                const badge = REVIEW_STATUS_BADGE[lead.reviewStatus];
+                                const openCount = (needsByLead.get(lead.id) ?? []).filter((n) => n.status === 'open').length;
+                                return (
+                                    <div key={lead.id} className="px-6 py-4 flex items-center justify-between gap-3 flex-wrap">
+                                        <div>
+                                            <p className="font-bold">{lead.displayName}</p>
+                                            <p className="text-xs text-muted-foreground">
+                                                {stageNameById.get(lead.stageId) ?? ''}
+                                                {lead.reviewStatus === 'rejected' && lead.rejectionReason && ` · Motivo: ${lead.rejectionReason}`}
+                                            </p>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <StatusBadge status={badge.status} label={badge.label} />
+                                            <button onClick={() => setNeedsModalLead(lead)} className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground px-2 py-1.5 rounded-lg hover:bg-secondary/40">
+                                                <MessageSquare className="w-3.5 h-3.5" /> Necesidades
+                                                {openCount > 0 && <span className="px-1.5 py-0.5 rounded-full bg-warning/15 text-warning">{openCount}</span>}
+                                            </button>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </DashboardTableCard>
+                </div>
             </main>
+
+            {showNewLead && (
+                <LeadFormModal
+                    title="Nuevo prospecto"
+                    fields={leadFields}
+                    initialValues={{}}
+                    onClose={() => setShowNewLead(false)}
+                    onSave={async (values) => {
+                        await dataService.submitBrokerLead(values);
+                        loadLeadsData();
+                    }}
+                />
+            )}
+
+            {needsModalLead && (
+                <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+                    <div className="bg-card rounded-2xl border border-border shadow-xl p-8 max-w-lg w-full space-y-5 max-h-[85vh] overflow-y-auto">
+                        <div className="flex justify-between items-center">
+                            <h3 className="text-xl font-bold">Necesidades · {needsModalLead.displayName}</h3>
+                            <button onClick={() => setNeedsModalLead(null)} className="p-2 hover:bg-secondary rounded-lg"><X className="w-4 h-4" /></button>
+                        </div>
+                        <LeadNeedsPanel
+                            needs={leadNeeds.filter((n) => n.leadId === needsModalLead.id)}
+                            canResolve={false}
+                            onAdd={async (description) => {
+                                await dataService.createLeadNeed(needsModalLead.id, description);
+                                loadLeadsData();
+                            }}
+                        />
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

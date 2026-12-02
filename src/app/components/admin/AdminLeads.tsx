@@ -1,12 +1,24 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router";
 import {
     Plus, X, Settings, Pencil, Trash2, ArrowUp, ArrowDown, ExternalLink,
-    Target, GripVertical,
+    Target, GripVertical, ChevronDown, ChevronUp, MessageSquare, Download, FileText,
+    Inbox, TrendingUp,
 } from "lucide-react";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
 import {
-    dataService, Lead, LeadFieldDefinition, LeadFieldType, LeadOrgFieldMapping, LeadPipelineStage,
+    dataService, Lead, LeadFieldDefinition, LeadFieldType, LeadNeed, LeadOrgFieldMapping,
+    LeadPipelineStage, LeadStageHistoryEntry,
 } from "../../services/dataService";
+import { AuthUser } from "../../context/AuthContext";
+import { LeadFormModal } from "../shared/LeadFieldsForm";
+import { LeadNeedsPanel } from "../shared/LeadNeedsPanel";
+import { StatCard } from "../shared/dashboard/StatCard";
+import { StatCardGrid } from "../shared/dashboard/StatCardGrid";
+import { ChartCard } from "../shared/dashboard/ChartCard";
+import { ChartTooltip, ChartTooltipContent, type ChartConfig } from "../ui/chart";
+import { downloadCsv } from "../../lib/csv";
+import { generateReportTablePdf } from "../../lib/pdf";
 
 const FIELD_TYPE_LABELS: Record<LeadFieldType, string> = {
     text: "Texto corto",
@@ -60,103 +72,29 @@ function friendlyError(err: any, fallback: string): string {
     return message || fallback;
 }
 
-// ─── Formulario dinámico (un campo por cada LeadFieldDefinition) ───────────
-function DynamicFieldInput({ field, value, onChange }: {
-    field: LeadFieldDefinition;
-    value: string;
-    onChange: (value: string) => void;
-}) {
-    const baseClass = "w-full px-3 py-2.5 rounded-xl border-2 border-border bg-background outline-none text-sm";
-    if (field.fieldType === "textarea") {
-        return <textarea value={value} onChange={(e) => onChange(e.target.value)} className={baseClass} rows={3} />;
-    }
-    if (field.fieldType === "select") {
-        return (
-            <select value={value} onChange={(e) => onChange(e.target.value)} className={baseClass}>
-                <option value="">Selecciona...</option>
-                {(field.options ?? []).map((opt) => <option key={opt} value={opt}>{opt}</option>)}
-            </select>
-        );
-    }
-    const typeMap: Record<string, string> = { number: "number", email: "email", phone: "tel", date: "date" };
-    return (
-        <input
-            type={typeMap[field.fieldType] ?? "text"}
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            className={baseClass}
-        />
-    );
+function fmtDate(iso: string | undefined | null): string {
+    if (!iso) return "";
+    return new Date(iso).toLocaleDateString("es-MX", { day: "2-digit", month: "short", year: "numeric" });
 }
 
-function LeadFormModal({ title, fields, initialValues, onClose, onSave }: {
-    title: string;
-    fields: LeadFieldDefinition[];
-    initialValues: Record<string, string>;
-    onClose: () => void;
-    onSave: (values: Record<string, string>) => Promise<void>;
-}) {
-    const [values, setValues] = useState<Record<string, string>>(initialValues);
-    const [saving, setSaving] = useState(false);
-    const [error, setError] = useState("");
-
-    const handleSubmit = async (e: React.FormEvent) => {
-        e.preventDefault();
-        const missing = fields.find((f) => f.required && !(values[f.fieldKey] ?? "").trim());
-        if (missing) {
-            setError(`El campo "${missing.label}" es obligatorio.`);
-            return;
-        }
-        setSaving(true);
-        setError("");
-        try {
-            await onSave(values);
-            onClose();
-        } catch (err: any) {
-            setError(friendlyError(err, "No se pudo guardar el lead."));
-        } finally {
-            setSaving(false);
-        }
-    };
-
-    return (
-        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
-            <div className="bg-card rounded-2xl border border-border shadow-xl p-8 max-w-lg w-full space-y-5 max-h-[85vh] overflow-y-auto">
-                <div className="flex justify-between items-center">
-                    <h3 className="text-xl font-bold">{title}</h3>
-                    <button onClick={onClose} className="p-2 hover:bg-secondary rounded-lg"><X className="w-4 h-4" /></button>
-                </div>
-                <form onSubmit={handleSubmit} className="space-y-4">
-                    {fields.map((field) => (
-                        <div key={field.id}>
-                            <label className="text-sm font-bold text-muted-foreground mb-2 block">
-                                {field.label}{field.required && <span className="text-red-500"> *</span>}
-                            </label>
-                            <DynamicFieldInput
-                                field={field}
-                                value={values[field.fieldKey] ?? ""}
-                                onChange={(v) => setValues((prev) => ({ ...prev, [field.fieldKey]: v }))}
-                            />
-                        </div>
-                    ))}
-                    {error && <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">{error}</div>}
-                    <button type="submit" disabled={saving} className="w-full py-3 bg-primary text-white rounded-xl font-bold disabled:opacity-60">
-                        {saving ? "Guardando..." : "Guardar"}
-                    </button>
-                </form>
-            </div>
-        </div>
-    );
+function startOfWeek(d: Date): Date {
+    const date = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    const day = (date.getDay() + 6) % 7; // 0 = lunes
+    date.setDate(date.getDate() - day);
+    return date;
 }
 
 // ─── Tarjeta del kanban ─────────────────────────────────────────────────────
-function LeadCard({ lead, stages, fields, onMove, onEdit, onDelete }: {
+function LeadCard({ lead, stages, fields, brokerName, openNeedsCount, onMove, onEdit, onDelete, onOpenNeeds }: {
     lead: Lead;
     stages: LeadPipelineStage[];
     fields: LeadFieldDefinition[];
+    brokerName: string | null;
+    openNeedsCount: number;
     onMove: (stageId: string) => void;
     onEdit: () => void;
     onDelete: () => void;
+    onOpenNeeds: () => void;
 }) {
     const cardFields = fields.filter((f) => f.showOnCard);
     return (
@@ -173,6 +111,8 @@ function LeadCard({ lead, stages, fields, onMove, onEdit, onDelete }: {
                 </div>
             </div>
 
+            {brokerName && <p className="text-xs text-muted-foreground">Broker: <span className="font-semibold">{brokerName}</span></p>}
+
             {cardFields.length > 0 && (
                 <div className="space-y-1">
                     {cardFields.map((f) => {
@@ -187,6 +127,10 @@ function LeadCard({ lead, stages, fields, onMove, onEdit, onDelete }: {
                 </div>
             )}
 
+            <button onClick={onOpenNeeds} className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground hover:text-foreground">
+                <MessageSquare className="w-3.5 h-3.5" /> Necesidades{openNeedsCount > 0 && <span className="px-1.5 py-0.5 rounded-full bg-warning/15 text-warning">{openNeedsCount}</span>}
+            </button>
+
             {lead.convertedOrganizationId ? (
                 <Link to="/admin/organizations" className="flex items-center gap-1.5 text-xs font-bold text-success hover:underline">
                     <ExternalLink className="w-3.5 h-3.5" /> Convertido · Ver organización
@@ -199,6 +143,88 @@ function LeadCard({ lead, stages, fields, onMove, onEdit, onDelete }: {
                 >
                     {stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
+            )}
+        </div>
+    );
+}
+
+// ─── Necesidades de un lead (modal) ─────────────────────────────────────────
+function NeedsModal({ lead, needs, onClose, onAdd, onResolve }: {
+    lead: Lead;
+    needs: LeadNeed[];
+    onClose: () => void;
+    onAdd: (description: string) => Promise<void>;
+    onResolve: (id: string) => Promise<void>;
+}) {
+    return (
+        <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
+            <div className="bg-card rounded-2xl border border-border shadow-xl p-8 max-w-lg w-full space-y-5 max-h-[85vh] overflow-y-auto">
+                <div className="flex justify-between items-center">
+                    <h3 className="text-xl font-bold">Necesidades · {lead.displayName}</h3>
+                    <button onClick={onClose} className="p-2 hover:bg-secondary rounded-lg"><X className="w-4 h-4" /></button>
+                </div>
+                <LeadNeedsPanel needs={needs} canResolve onAdd={onAdd} onResolve={onResolve} />
+            </div>
+        </div>
+    );
+}
+
+// ─── Pendientes de validar (subidos por un broker) ─────────────────────────
+function PendingLeadRow({ lead, fields, brokerName, onApprove, onReject }: {
+    lead: Lead;
+    fields: LeadFieldDefinition[];
+    brokerName: string | null;
+    onApprove: () => void;
+    onReject: (reason: string) => void;
+}) {
+    const [showReject, setShowReject] = useState(false);
+    const [reason, setReason] = useState("");
+    const cardFields = fields.filter((f) => f.showOnCard);
+
+    return (
+        <div className="p-4 rounded-xl border-2 border-dashed border-warning/40 bg-warning/5 space-y-3">
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div>
+                    <p className="font-bold text-sm">{lead.displayName}</p>
+                    {brokerName && <p className="text-xs text-muted-foreground">Subido por: <span className="font-semibold">{brokerName}</span></p>}
+                    {cardFields.map((f) => {
+                        const v = lead.customFields[f.fieldKey];
+                        if (!v) return null;
+                        return <p key={f.id} className="text-xs text-muted-foreground"><span className="font-semibold">{f.label}:</span> {v}</p>;
+                    })}
+                </div>
+                <div className="flex gap-2 shrink-0">
+                    <button type="button" onClick={onApprove} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-success/10 text-success hover:bg-success/20">Aprobar</button>
+                    <button type="button" onClick={() => setShowReject(!showReject)} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-red-50 text-red-600 hover:bg-red-100">Rechazar</button>
+                </div>
+            </div>
+            {showReject && (
+                <div className="flex gap-2">
+                    <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Motivo (opcional)" className="flex-1 px-3 py-2 rounded-lg border border-border bg-background text-xs outline-none" />
+                    <button type="button" onClick={() => onReject(reason)} className="px-3 py-2 rounded-lg text-xs font-bold bg-red-600 text-white">Confirmar rechazo</button>
+                </div>
+            )}
+        </div>
+    );
+}
+
+function RejectedLeadsList({ leads }: { leads: Lead[] }) {
+    const [open, setOpen] = useState(false);
+    if (leads.length === 0) return null;
+    return (
+        <div>
+            <button type="button" onClick={() => setOpen(!open)} className="flex items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground">
+                {open ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />} Ver rechazados ({leads.length})
+            </button>
+            {open && (
+                <div className="mt-2 space-y-2">
+                    {leads.map((l) => (
+                        <div key={l.id} className="p-3 rounded-xl border border-border bg-secondary/5 text-xs">
+                            <p className="font-bold">{l.displayName}</p>
+                            {l.rejectionReason && <p className="text-muted-foreground mt-0.5">Motivo: {l.rejectionReason}</p>}
+                        </div>
+                    ))}
+                </div>
             )}
         </div>
     );
@@ -428,29 +454,164 @@ function PipelineConfigModal({ stages, fields, onClose, onChanged }: {
 
 // ─── Página principal ──────────────────────────────────────────────────────
 export default function AdminLeads() {
+    const [tab, setTab] = useState<"tablero" | "reportes">("tablero");
     const [stages, setStages] = useState<LeadPipelineStage[]>([]);
     const [fields, setFields] = useState<LeadFieldDefinition[]>([]);
     const [leads, setLeads] = useState<Lead[]>([]);
+    const [stageHistory, setStageHistory] = useState<LeadStageHistoryEntry[]>([]);
+    const [needs, setNeeds] = useState<LeadNeed[]>([]);
+    const [brokers, setBrokers] = useState<AuthUser[]>([]);
     const [loading, setLoading] = useState(true);
     const [showConfig, setShowConfig] = useState(false);
     const [showNewLead, setShowNewLead] = useState(false);
+    const [newLeadBrokerId, setNewLeadBrokerId] = useState("");
     const [editingLead, setEditingLead] = useState<Lead | null>(null);
+    const [editLeadBrokerId, setEditLeadBrokerId] = useState("");
+    const [needsModalLead, setNeedsModalLead] = useState<Lead | null>(null);
     const [boardError, setBoardError] = useState("");
+
+    const [nameFilter, setNameFilter] = useState("");
+    const [createdFrom, setCreatedFrom] = useState("");
+    const [createdTo, setCreatedTo] = useState("");
+    const [closedFrom, setClosedFrom] = useState("");
+    const [closedTo, setClosedTo] = useState("");
+
+    const [reportBrokerId, setReportBrokerId] = useState("");
+    const [reportMonth, setReportMonth] = useState(() => new Date().toISOString().slice(0, 7));
 
     const load = () => {
         Promise.all([
             dataService.getLeadPipelineStages(),
             dataService.getLeadFields(),
             dataService.getLeads(),
-        ]).then(([s, f, l]) => {
+            dataService.getLeadStageHistory(),
+            dataService.getLeadNeeds(),
+            dataService.getUsers(),
+        ]).then(([s, f, l, h, n, users]) => {
             setStages(s);
             setFields(f);
             setLeads(l);
+            setStageHistory(h);
+            setNeeds(n);
+            setBrokers(users.filter((u) => u.role === "broker"));
             setLoading(false);
         });
     };
 
     useEffect(() => { load(); }, []);
+
+    const stageNameById = useMemo(() => new Map(stages.map((s) => [s.id, s.name])), [stages]);
+    const stageTypeById = useMemo(() => new Map(stages.map((s) => [s.id, s.stageType])), [stages]);
+    const brokerNameById = useMemo(() => new Map(brokers.map((b) => [b.id, b.name])), [brokers]);
+    const leadById = useMemo(() => new Map(leads.map((l) => [l.id, l])), [leads]);
+    const needsByLead = useMemo(() => {
+        const map = new Map<string, LeadNeed[]>();
+        for (const n of needs) {
+            if (!map.has(n.leadId)) map.set(n.leadId, []);
+            map.get(n.leadId)!.push(n);
+        }
+        return map;
+    }, [needs]);
+
+    const closedAtByLead = useMemo(() => {
+        const map = new Map<string, string>();
+        for (const h of stageHistory) {
+            const stageType = stageTypeById.get(h.toStageId);
+            if (stageType !== "won" && stageType !== "lost") continue;
+            const existing = map.get(h.leadId);
+            if (!existing || h.changedAt > existing) map.set(h.leadId, h.changedAt);
+        }
+        return map;
+    }, [stageHistory, stageTypeById]);
+
+    const approvedLeads = useMemo(() => leads.filter((l) => l.reviewStatus === "approved"), [leads]);
+    const pendingLeads = useMemo(() => leads.filter((l) => l.reviewStatus === "pending_review"), [leads]);
+    const rejectedLeads = useMemo(() => leads.filter((l) => l.reviewStatus === "rejected"), [leads]);
+
+    const filteredApprovedLeads = useMemo(() => {
+        return approvedLeads.filter((l) => {
+            if (nameFilter.trim() && !l.displayName.toLowerCase().includes(nameFilter.trim().toLowerCase())) return false;
+            if (createdFrom && l.createdAt.slice(0, 10) < createdFrom) return false;
+            if (createdTo && l.createdAt.slice(0, 10) > createdTo) return false;
+            if (closedFrom || closedTo) {
+                const closedAt = closedAtByLead.get(l.id);
+                if (!closedAt) return false;
+                const closedDate = closedAt.slice(0, 10);
+                if (closedFrom && closedDate < closedFrom) return false;
+                if (closedTo && closedDate > closedTo) return false;
+            }
+            return true;
+        });
+    }, [approvedLeads, nameFilter, createdFrom, createdTo, closedFrom, closedTo, closedAtByLead]);
+
+    const hasActiveFilters = Boolean(nameFilter.trim() || createdFrom || createdTo || closedFrom || closedTo);
+
+    const openNeedsByStage = useMemo(() => {
+        const map = new Map<string, { stageId: string; stageName: string; items: { lead: Lead; need: LeadNeed }[] }>();
+        for (const need of needs) {
+            if (need.status !== "open") continue;
+            const lead = leadById.get(need.leadId);
+            if (!lead) continue;
+            const stageName = stageNameById.get(lead.stageId) ?? "Sin etapa";
+            if (!map.has(lead.stageId)) map.set(lead.stageId, { stageId: lead.stageId, stageName, items: [] });
+            map.get(lead.stageId)!.items.push({ lead, need });
+        }
+        return Array.from(map.values());
+    }, [needs, leadById, stageNameById]);
+
+    // Últimas 8 semanas (lunes a domingo), más reciente al final — para el
+    // reporte de "avance semana vs semana".
+    const weeklyBuckets = useMemo(() => {
+        const buckets: { key: string; label: string; start: Date; end: Date; created: number; advances: number; won: number; lost: number }[] = [];
+        const thisWeekStart = startOfWeek(new Date());
+        for (let i = 7; i >= 0; i--) {
+            const start = new Date(thisWeekStart);
+            start.setDate(start.getDate() - i * 7);
+            const end = new Date(start);
+            end.setDate(end.getDate() + 7);
+            buckets.push({
+                key: start.toISOString().slice(0, 10),
+                label: start.toLocaleDateString("es-MX", { day: "2-digit", month: "short" }),
+                start, end, created: 0, advances: 0, won: 0, lost: 0,
+            });
+        }
+        for (const l of leads) {
+            const created = new Date(l.createdAt);
+            const bucket = buckets.find((b) => created >= b.start && created < b.end);
+            if (bucket) bucket.created += 1;
+        }
+        for (const h of stageHistory) {
+            const changed = new Date(h.changedAt);
+            const bucket = buckets.find((b) => changed >= b.start && changed < b.end);
+            if (!bucket) continue;
+            bucket.advances += 1;
+            const stageType = stageTypeById.get(h.toStageId);
+            if (stageType === "won") bucket.won += 1;
+            if (stageType === "lost") bucket.lost += 1;
+        }
+        return buckets;
+    }, [leads, stageHistory, stageTypeById]);
+
+    const weeklyChartConfig: ChartConfig = { advances: { label: "Avances de etapa", color: "var(--chart-1)" } };
+
+    const brokerMonthRows = useMemo(() => {
+        const targets = reportBrokerId ? brokers.filter((b) => b.id === reportBrokerId) : brokers;
+        return targets.map((broker) => {
+            const brokerLeadIds = new Set(leads.filter((l) => l.brokerProfileId === broker.id).map((l) => l.id));
+            const submittedThisMonth = leads.filter((l) => brokerLeadIds.has(l.id) && l.createdAt.slice(0, 7) === reportMonth);
+            const approved = submittedThisMonth.filter((l) => l.reviewStatus === "approved").length;
+            const rejected = submittedThisMonth.filter((l) => l.reviewStatus === "rejected").length;
+            let won = 0, lost = 0;
+            for (const h of stageHistory) {
+                if (!brokerLeadIds.has(h.leadId) || h.changedAt.slice(0, 7) !== reportMonth) continue;
+                const stageType = stageTypeById.get(h.toStageId);
+                if (stageType === "won") won += 1;
+                if (stageType === "lost") lost += 1;
+            }
+            const hits = needs.filter((n) => brokerLeadIds.has(n.leadId) && n.status === "resolved" && (n.resolvedAt ?? "").slice(0, 7) === reportMonth).length;
+            return { brokerId: broker.id, brokerName: broker.name, submitted: submittedThisMonth.length, approved, rejected, won, lost, hits };
+        });
+    }, [brokers, leads, stageHistory, stageTypeById, needs, reportBrokerId, reportMonth]);
 
     const handleMove = async (leadId: string, stageId: string) => {
         setBoardError("");
@@ -468,6 +629,71 @@ export default function AdminLeads() {
         load();
     };
 
+    const handleApprove = async (lead: Lead) => {
+        await dataService.updateLead(lead.id, { reviewStatus: "approved" });
+        load();
+    };
+
+    const handleReject = async (lead: Lead, reason: string) => {
+        await dataService.updateLead(lead.id, { reviewStatus: "rejected", rejectionReason: reason || null });
+        load();
+    };
+
+    const handleAddNeed = async (leadId: string, description: string) => {
+        await dataService.createLeadNeed(leadId, description);
+        load();
+    };
+
+    const handleResolveNeed = async (id: string) => {
+        await dataService.resolveLeadNeed(id);
+        load();
+    };
+
+    const filterSummary = hasActiveFilters
+        ? [
+            nameFilter.trim() && `nombre contiene "${nameFilter.trim()}"`,
+            (createdFrom || createdTo) && `creado ${createdFrom || "…"} → ${createdTo || "…"}`,
+            (closedFrom || closedTo) && `cerrado ${closedFrom || "…"} → ${closedTo || "…"}`,
+        ].filter(Boolean).join(" · ")
+        : "Sin filtros aplicados";
+
+    const boardRows = (): string[][] => filteredApprovedLeads.map((l) => [
+        l.displayName,
+        stageNameById.get(l.stageId) ?? "",
+        l.brokerProfileId ? (brokerNameById.get(l.brokerProfileId) ?? "") : "Sin asignar",
+        fmtDate(l.createdAt),
+        fmtDate(closedAtByLead.get(l.id)),
+    ]);
+
+    const handleExportBoardCsv = () => downloadCsv("pipeline-ventas", ["Nombre", "Etapa", "Broker", "Creado", "Cerrado"], boardRows());
+    const handleExportBoardPdf = () => generateReportTablePdf({
+        title: "Pipeline de Ventas",
+        subtitle: filterSummary,
+        columns: [{ header: "Nombre", width: 45 }, { header: "Etapa", width: 30 }, { header: "Broker", width: 35 }, { header: "Creado", width: 25 }, { header: "Cerrado", width: 25 }],
+        rows: boardRows(),
+        filename: "pipeline-ventas",
+    });
+
+    const weeklyRows = (): string[][] => weeklyBuckets.map((b) => [b.label, String(b.created), String(b.advances), String(b.won), String(b.lost)]);
+    const handleExportWeeklyCsv = () => downloadCsv("reporte-semanal-pipeline", ["Semana", "Creados", "Avances", "Ganados", "Perdidos"], weeklyRows());
+    const handleExportWeeklyPdf = () => generateReportTablePdf({
+        title: "Reporte Semanal del Pipeline",
+        subtitle: "Últimas 8 semanas",
+        columns: [{ header: "Semana", width: 40 }, { header: "Creados", width: 35 }, { header: "Avances", width: 35 }, { header: "Ganados", width: 35 }, { header: "Perdidos", width: 35 }],
+        rows: weeklyRows(),
+        filename: "reporte-semanal-pipeline",
+    });
+
+    const brokerRows = (): string[][] => brokerMonthRows.map((r) => [r.brokerName, String(r.submitted), String(r.approved), String(r.rejected), String(r.won), String(r.lost), String(r.hits)]);
+    const handleExportBrokerCsv = () => downloadCsv(`reporte-brokers-${reportMonth}`, ["Broker", "Subidos", "Aprobados", "Rechazados", "Ganados", "Perdidos", "Necesidades resueltas"], brokerRows());
+    const handleExportBrokerPdf = () => generateReportTablePdf({
+        title: "Reporte Mensual por Broker",
+        subtitle: `${reportMonth}${reportBrokerId ? ` · ${brokerNameById.get(reportBrokerId) ?? ""}` : " · Todos los brokers"}`,
+        columns: [{ header: "Broker", width: 40 }, { header: "Subidos", width: 20 }, { header: "Aprobados", width: 20 }, { header: "Rechazados", width: 22 }, { header: "Ganados", width: 20 }, { header: "Perdidos", width: 20 }, { header: "Hits", width: 20 }],
+        rows: brokerRows(),
+        filename: `reporte-brokers-${reportMonth}`,
+    });
+
     return (
         <div className="space-y-8 animate-in fade-in duration-500">
             <div className="flex justify-between items-end flex-wrap gap-4">
@@ -481,53 +707,266 @@ export default function AdminLeads() {
                     <button onClick={() => setShowConfig(true)} className="flex items-center gap-2 px-4 py-3 border-2 border-border rounded-xl font-bold text-sm hover:bg-secondary/40">
                         <Settings className="w-4 h-4" /> Configurar pipeline
                     </button>
-                    <button onClick={() => setShowNewLead(true)} className="flex items-center gap-2 px-6 py-3 bg-primary text-white rounded-xl font-bold hover:scale-105 transition-all shadow-lg shadow-primary/20">
+                    <button onClick={() => { setNewLeadBrokerId(""); setShowNewLead(true); }} className="flex items-center gap-2 px-6 py-3 bg-primary text-white rounded-xl font-bold hover:scale-105 transition-all shadow-lg shadow-primary/20">
                         <Plus className="w-5 h-5" /> Nuevo Lead
                     </button>
                 </div>
             </div>
 
-            {boardError && <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">{boardError}</div>}
+            <div className="flex gap-2 border-b border-border">
+                <button onClick={() => setTab("tablero")} className={`px-4 py-2.5 text-sm font-bold border-b-2 flex items-center gap-2 ${tab === "tablero" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>
+                    <GripVertical className="w-4 h-4" /> Tablero
+                </button>
+                <button onClick={() => setTab("reportes")} className={`px-4 py-2.5 text-sm font-bold border-b-2 flex items-center gap-2 ${tab === "reportes" ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>
+                    <TrendingUp className="w-4 h-4" /> Reportes
+                </button>
+            </div>
 
             {loading && <p className="text-sm text-muted-foreground">Cargando...</p>}
 
-            {!loading && stages.length === 0 && (
-                <div className="bg-card rounded-2xl border border-border p-12 text-center">
-                    <GripVertical className="w-12 h-12 mx-auto mb-4 text-muted-foreground opacity-30" />
-                    <p className="text-muted-foreground">Todavía no hay etapas configuradas. Crea la primera desde "Configurar pipeline".</p>
-                </div>
+            {!loading && tab === "tablero" && (
+                <>
+                    {boardError && <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">{boardError}</div>}
+
+                    {pendingLeads.length > 0 && (
+                        <div className="space-y-3">
+                            <h3 className="font-bold text-sm flex items-center gap-2"><Inbox className="w-4 h-4" /> Pendientes de validar ({pendingLeads.length})</h3>
+                            <div className="grid gap-3 md:grid-cols-2">
+                                {pendingLeads.map((lead) => (
+                                    <PendingLeadRow
+                                        key={lead.id}
+                                        lead={lead}
+                                        fields={fields}
+                                        brokerName={lead.brokerProfileId ? (brokerNameById.get(lead.brokerProfileId) ?? null) : null}
+                                        onApprove={() => handleApprove(lead)}
+                                        onReject={(reason) => handleReject(lead, reason)}
+                                    />
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="flex flex-wrap items-end gap-3 p-4 rounded-xl border border-border bg-secondary/10">
+                        <div className="flex-1 min-w-[180px]">
+                            <label className="text-xs font-bold text-muted-foreground block mb-1">Nombre</label>
+                            <input value={nameFilter} onChange={(e) => setNameFilter(e.target.value)} placeholder="Buscar por nombre..." className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm outline-none" />
+                        </div>
+                        <div>
+                            <label className="text-xs font-bold text-muted-foreground block mb-1">Creado desde</label>
+                            <input type="date" value={createdFrom} onChange={(e) => setCreatedFrom(e.target.value)} className="px-3 py-2 rounded-lg border border-border bg-background text-sm outline-none" />
+                        </div>
+                        <div>
+                            <label className="text-xs font-bold text-muted-foreground block mb-1">Creado hasta</label>
+                            <input type="date" value={createdTo} onChange={(e) => setCreatedTo(e.target.value)} className="px-3 py-2 rounded-lg border border-border bg-background text-sm outline-none" />
+                        </div>
+                        <div>
+                            <label className="text-xs font-bold text-muted-foreground block mb-1">Cerrado desde</label>
+                            <input type="date" value={closedFrom} onChange={(e) => setClosedFrom(e.target.value)} className="px-3 py-2 rounded-lg border border-border bg-background text-sm outline-none" />
+                        </div>
+                        <div>
+                            <label className="text-xs font-bold text-muted-foreground block mb-1">Cerrado hasta</label>
+                            <input type="date" value={closedTo} onChange={(e) => setClosedTo(e.target.value)} className="px-3 py-2 rounded-lg border border-border bg-background text-sm outline-none" />
+                        </div>
+                        <div className="flex gap-2 ml-auto">
+                            <button onClick={handleExportBoardCsv} className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-xs font-bold hover:bg-secondary/40"><Download className="w-3.5 h-3.5" /> CSV</button>
+                            <button onClick={handleExportBoardPdf} className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-xs font-bold hover:bg-secondary/40"><FileText className="w-3.5 h-3.5" /> PDF</button>
+                        </div>
+                    </div>
+
+                    {stages.length === 0 && (
+                        <div className="bg-card rounded-2xl border border-border p-12 text-center">
+                            <GripVertical className="w-12 h-12 mx-auto mb-4 text-muted-foreground opacity-30" />
+                            <p className="text-muted-foreground">Todavía no hay etapas configuradas. Crea la primera desde "Configurar pipeline".</p>
+                        </div>
+                    )}
+
+                    {stages.length > 0 && (
+                        <div className="flex gap-4 overflow-x-auto pb-4">
+                            {stages.map((stage) => {
+                                const stageLeads = filteredApprovedLeads.filter((l) => l.stageId === stage.id);
+                                return (
+                                    <div key={stage.id} className="shrink-0 w-[280px] bg-secondary/10 rounded-2xl p-3 space-y-3">
+                                        <div className="flex items-center gap-2 px-1">
+                                            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: stage.color ?? '#94a3b8' }} />
+                                            <h3 className="font-bold text-sm flex-1">{stage.name}</h3>
+                                            <span className="text-xs text-muted-foreground font-bold">{stageLeads.length}</span>
+                                        </div>
+                                        <div className="space-y-3">
+                                            {stageLeads.map((lead) => (
+                                                <LeadCard
+                                                    key={lead.id}
+                                                    lead={lead}
+                                                    stages={stages}
+                                                    fields={fields}
+                                                    brokerName={lead.brokerProfileId ? (brokerNameById.get(lead.brokerProfileId) ?? null) : null}
+                                                    openNeedsCount={(needsByLead.get(lead.id) ?? []).filter((n) => n.status === "open").length}
+                                                    onMove={(stageId) => handleMove(lead.id, stageId)}
+                                                    onEdit={() => { setEditLeadBrokerId(lead.brokerProfileId ?? ""); setEditingLead(lead); }}
+                                                    onDelete={() => handleDeleteLead(lead.id)}
+                                                    onOpenNeeds={() => setNeedsModalLead(lead)}
+                                                />
+                                            ))}
+                                            {stageLeads.length === 0 && (
+                                                <p className="text-xs text-muted-foreground italic px-1">Sin leads en esta etapa.</p>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+
+                    <RejectedLeadsList leads={rejectedLeads} />
+                </>
             )}
 
-            {!loading && stages.length > 0 && (
-                <div className="flex gap-4 overflow-x-auto pb-4">
-                    {stages.map((stage) => {
-                        const stageLeads = leads.filter((l) => l.stageId === stage.id);
-                        return (
-                            <div key={stage.id} className="shrink-0 w-[280px] bg-secondary/10 rounded-2xl p-3 space-y-3">
-                                <div className="flex items-center gap-2 px-1">
-                                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: stage.color ?? '#94a3b8' }} />
-                                    <h3 className="font-bold text-sm flex-1">{stage.name}</h3>
-                                    <span className="text-xs text-muted-foreground font-bold">{stageLeads.length}</span>
-                                </div>
-                                <div className="space-y-3">
-                                    {stageLeads.map((lead) => (
-                                        <LeadCard
-                                            key={lead.id}
-                                            lead={lead}
-                                            stages={stages}
-                                            fields={fields}
-                                            onMove={(stageId) => handleMove(lead.id, stageId)}
-                                            onEdit={() => setEditingLead(lead)}
-                                            onDelete={() => handleDeleteLead(lead.id)}
-                                        />
+            {!loading && tab === "reportes" && (
+                <div className="space-y-8">
+                    <StatCardGrid columns={4}>
+                        <StatCard label="En pipeline" value={String(approvedLeads.length)} icon={Target} />
+                        <StatCard
+                            label="Pendientes de validar"
+                            value={String(pendingLeads.length)}
+                            icon={Inbox}
+                            status={pendingLeads.length > 0 ? "warning" : "neutral"}
+                            statusLabel={pendingLeads.length > 0 ? "Requiere revisión" : undefined}
+                        />
+                        <StatCard label="Necesidades abiertas" value={String(needs.filter((n) => n.status === "open").length)} icon={MessageSquare} />
+                        <StatCard
+                            label="Ganados (histórico)"
+                            value={String(stageHistory.filter((h) => stageTypeById.get(h.toStageId) === "won").length)}
+                            icon={TrendingUp}
+                            status="good"
+                            statusLabel="Convertidos a organización"
+                        />
+                    </StatCardGrid>
+
+                    <div className="space-y-3">
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                            <h3 className="font-bold text-lg">Avance semana vs semana</h3>
+                            <div className="flex gap-2">
+                                <button onClick={handleExportWeeklyCsv} className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-xs font-bold hover:bg-secondary/40"><Download className="w-3.5 h-3.5" /> CSV</button>
+                                <button onClick={handleExportWeeklyPdf} className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-xs font-bold hover:bg-secondary/40"><FileText className="w-3.5 h-3.5" /> PDF</button>
+                            </div>
+                        </div>
+                        <ChartCard
+                            title="Avances de etapa por semana"
+                            subtitle="Últimas 8 semanas (lunes a domingo)"
+                            config={weeklyChartConfig}
+                            empty={weeklyBuckets.every((b) => b.advances === 0)}
+                            emptyMessage="Todavía no hay movimientos de etapa en este periodo."
+                        >
+                            <BarChart data={weeklyBuckets}>
+                                <CartesianGrid strokeDasharray="3 3" vertical={false} className="stroke-border" />
+                                <XAxis dataKey="label" className="fill-muted-foreground" fontSize={12} tickLine={false} axisLine={false} />
+                                <YAxis className="fill-muted-foreground" fontSize={12} tickLine={false} axisLine={false} allowDecimals={false} />
+                                <ChartTooltip content={<ChartTooltipContent />} />
+                                <Bar dataKey="advances" fill="var(--color-advances)" radius={[8, 8, 0, 0]} />
+                            </BarChart>
+                        </ChartCard>
+                        <div className="overflow-x-auto rounded-xl border border-border">
+                            <table className="w-full text-left text-sm">
+                                <thead>
+                                    <tr className="bg-secondary/10">
+                                        <th className="px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">Semana</th>
+                                        <th className="px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground text-right">Creados</th>
+                                        <th className="px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground text-right">Avances</th>
+                                        <th className="px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground text-right">Ganados</th>
+                                        <th className="px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground text-right">Perdidos</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-border">
+                                    {weeklyBuckets.map((b, i) => {
+                                        const prev = weeklyBuckets[i - 1];
+                                        const delta = prev ? b.advances - prev.advances : null;
+                                        return (
+                                            <tr key={b.key}>
+                                                <td className="px-4 py-2.5">{b.label}</td>
+                                                <td className="px-4 py-2.5 text-right">{b.created}</td>
+                                                <td className="px-4 py-2.5 text-right font-bold">
+                                                    {b.advances}
+                                                    {delta !== null && delta !== 0 && (
+                                                        <span className={delta > 0 ? "text-success ml-1" : "text-red-600 ml-1"}>({delta > 0 ? "+" : ""}{delta})</span>
+                                                    )}
+                                                </td>
+                                                <td className="px-4 py-2.5 text-right text-success font-semibold">{b.won}</td>
+                                                <td className="px-4 py-2.5 text-right text-red-600 font-semibold">{b.lost}</td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div className="space-y-3">
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                            <h3 className="font-bold text-lg">Reporte mensual por broker</h3>
+                            <div className="flex gap-2">
+                                <button onClick={handleExportBrokerCsv} className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-xs font-bold hover:bg-secondary/40"><Download className="w-3.5 h-3.5" /> CSV</button>
+                                <button onClick={handleExportBrokerPdf} className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-border text-xs font-bold hover:bg-secondary/40"><FileText className="w-3.5 h-3.5" /> PDF</button>
+                            </div>
+                        </div>
+                        <div className="flex flex-wrap gap-3">
+                            <select value={reportBrokerId} onChange={(e) => setReportBrokerId(e.target.value)} className="px-3 py-2 rounded-lg border border-border bg-background text-sm outline-none">
+                                <option value="">Todos los brokers</option>
+                                {brokers.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                            </select>
+                            <input type="month" value={reportMonth} onChange={(e) => setReportMonth(e.target.value)} className="px-3 py-2 rounded-lg border border-border bg-background text-sm outline-none" />
+                        </div>
+                        <div className="overflow-x-auto rounded-xl border border-border">
+                            <table className="w-full text-left text-sm">
+                                <thead>
+                                    <tr className="bg-secondary/10">
+                                        <th className="px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">Broker</th>
+                                        <th className="px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground text-right">Subidos</th>
+                                        <th className="px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground text-right">Aprobados</th>
+                                        <th className="px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground text-right">Rechazados</th>
+                                        <th className="px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground text-right">Ganados</th>
+                                        <th className="px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground text-right">Perdidos</th>
+                                        <th className="px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground text-right">Hits</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-border">
+                                    {brokerMonthRows.map((r) => (
+                                        <tr key={r.brokerId}>
+                                            <td className="px-4 py-2.5 font-semibold">{r.brokerName}</td>
+                                            <td className="px-4 py-2.5 text-right">{r.submitted}</td>
+                                            <td className="px-4 py-2.5 text-right">{r.approved}</td>
+                                            <td className="px-4 py-2.5 text-right">{r.rejected}</td>
+                                            <td className="px-4 py-2.5 text-right text-success font-semibold">{r.won}</td>
+                                            <td className="px-4 py-2.5 text-right text-red-600 font-semibold">{r.lost}</td>
+                                            <td className="px-4 py-2.5 text-right font-bold">{r.hits}</td>
+                                        </tr>
                                     ))}
-                                    {stageLeads.length === 0 && (
-                                        <p className="text-xs text-muted-foreground italic px-1">Sin leads en esta etapa.</p>
+                                    {brokerMonthRows.length === 0 && (
+                                        <tr><td colSpan={7} className="px-4 py-6 text-center text-muted-foreground">No hay brokers registrados todavía.</td></tr>
                                     )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div className="space-y-3">
+                        <h3 className="font-bold text-lg">Necesidades abiertas por etapa</h3>
+                        {openNeedsByStage.length === 0 && <p className="text-sm text-muted-foreground">No hay necesidades abiertas.</p>}
+                        {openNeedsByStage.map((group) => (
+                            <div key={group.stageId} className="space-y-2">
+                                <h4 className="text-sm font-bold text-muted-foreground">{group.stageName}</h4>
+                                <div className="space-y-2">
+                                    {group.items.map(({ lead, need }) => (
+                                        <div key={need.id} className="flex items-center justify-between gap-3 p-3 rounded-xl border border-border bg-secondary/10">
+                                            <div>
+                                                <p className="text-sm font-semibold">{lead.displayName}</p>
+                                                <p className="text-xs text-muted-foreground">{need.description}</p>
+                                            </div>
+                                            <button onClick={() => handleResolveNeed(need.id)} className="shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold bg-success/10 text-success hover:bg-success/20">Marcar resuelta</button>
+                                        </div>
+                                    ))}
                                 </div>
                             </div>
-                        );
-                    })}
+                        ))}
+                    </div>
                 </div>
             )}
 
@@ -536,11 +975,21 @@ export default function AdminLeads() {
                     title="Nuevo Lead"
                     fields={fields}
                     initialValues={{}}
+                    parseError={(err) => friendlyError(err, "No se pudo guardar el lead.")}
                     onClose={() => setShowNewLead(false)}
+                    extraContent={
+                        <div>
+                            <label className="text-sm font-bold text-muted-foreground mb-2 block">Broker asignado</label>
+                            <select value={newLeadBrokerId} onChange={(e) => setNewLeadBrokerId(e.target.value)} className="w-full px-3 py-2.5 rounded-xl border-2 border-border bg-background outline-none text-sm">
+                                <option value="">Sin asignar</option>
+                                {brokers.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                            </select>
+                        </div>
+                    }
                     onSave={async (values) => {
                         const firstStage = [...stages].sort((a, b) => a.sortOrder - b.sortOrder)[0];
                         if (!firstStage) throw new Error("Configura al menos una etapa antes de crear un lead.");
-                        await dataService.createLead({ stageId: firstStage.id, customFields: values });
+                        await dataService.createLead({ stageId: firstStage.id, customFields: values, brokerProfileId: newLeadBrokerId || null });
                         load();
                     }}
                 />
@@ -551,11 +1000,31 @@ export default function AdminLeads() {
                     title="Editar Lead"
                     fields={fields}
                     initialValues={editingLead.customFields}
+                    parseError={(err) => friendlyError(err, "No se pudo guardar el lead.")}
                     onClose={() => setEditingLead(null)}
+                    extraContent={
+                        <div>
+                            <label className="text-sm font-bold text-muted-foreground mb-2 block">Broker asignado</label>
+                            <select value={editLeadBrokerId} onChange={(e) => setEditLeadBrokerId(e.target.value)} className="w-full px-3 py-2.5 rounded-xl border-2 border-border bg-background outline-none text-sm">
+                                <option value="">Sin asignar</option>
+                                {brokers.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                            </select>
+                        </div>
+                    }
                     onSave={async (values) => {
-                        await dataService.updateLead(editingLead.id, { customFields: values });
+                        await dataService.updateLead(editingLead.id, { customFields: values, brokerProfileId: editLeadBrokerId || null });
                         load();
                     }}
+                />
+            )}
+
+            {needsModalLead && (
+                <NeedsModal
+                    lead={needsModalLead}
+                    needs={needsByLead.get(needsModalLead.id) ?? []}
+                    onClose={() => setNeedsModalLead(null)}
+                    onAdd={(description) => handleAddNeed(needsModalLead.id, description)}
+                    onResolve={handleResolveNeed}
                 />
             )}
 

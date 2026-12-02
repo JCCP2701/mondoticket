@@ -188,6 +188,77 @@ function drawBarList(
     return cursorY + 2;
 }
 
+// Tabla genérica de filas (encabezado + datos, con paginación simple) para
+// reportes del pipeline de ventas (semanal, por broker, lista filtrada de
+// leads) — a diferencia de drawFieldGrid/drawKeyValueList (resúmenes de unas
+// pocas cifras), esta es para un número variable de filas.
+function drawTable(doc: jsPDF, startY: number, columns: { header: string; width: number }[], rows: string[][]): number {
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const rowHeight = 8;
+
+    const drawColumnHeaders = (y: number) => {
+        doc.setFillColor(...BLACK);
+        doc.rect(MARGIN, y - 5.5, pageWidth - MARGIN * 2, 7.5, "F");
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(8.5);
+        doc.setTextColor(255, 255, 255);
+        let x = MARGIN + 2;
+        columns.forEach((col) => {
+            doc.text(col.header.toUpperCase(), x, y);
+            x += col.width;
+        });
+        return y + rowHeight;
+    };
+
+    let y = drawColumnHeaders(startY);
+
+    rows.forEach((row, i) => {
+        if (y > pageHeight - 24) {
+            drawFooter(doc);
+            doc.addPage();
+            y = drawColumnHeaders(MARGIN + 6);
+        }
+        if (i % 2 === 1) {
+            doc.setFillColor(250, 249, 246);
+            doc.rect(MARGIN, y - 5.5, pageWidth - MARGIN * 2, rowHeight, "F");
+        }
+        doc.setFont("helvetica", "normal");
+        doc.setFontSize(8.5);
+        doc.setTextColor(...INK);
+        let x = MARGIN + 2;
+        row.forEach((cell, colIndex) => {
+            const col = columns[colIndex];
+            const lines = doc.splitTextToSize(cell, col.width - 3);
+            doc.text(lines[0] ?? "", x, y);
+            x += col.width;
+        });
+        y += rowHeight;
+    });
+
+    return y;
+}
+
+export interface ReportTablePdfData {
+    title: string;
+    subtitle: string;
+    columns: { header: string; width: number }[];
+    rows: string[][];
+    filename: string;
+}
+
+// Reusado por los 3 reportes exportables del pipeline de ventas (lista de
+// leads filtrada, reporte semanal, reporte mensual por broker) — todos
+// comparten la misma forma "título + subtítulo con el filtro aplicado +
+// tabla de filas".
+export function generateReportTablePdf(data: ReportTablePdfData) {
+    const doc = new jsPDF({ unit: "mm", format: "letter" });
+    const y = drawHeader(doc, data.title, data.subtitle);
+    drawTable(doc, y, data.columns, data.rows);
+    drawFooter(doc);
+    doc.save(data.filename.endsWith(".pdf") ? data.filename : `${data.filename}.pdf`);
+}
+
 export interface ContractPdfData {
     orgName: string;
     legalName: string;

@@ -236,14 +236,45 @@ export interface LeadFieldDefinition {
     sortOrder: number;
 }
 
+export type LeadReviewStatus = 'pending_review' | 'approved' | 'rejected';
+
 export interface Lead {
     id: string;
     displayName: string;
     stageId: string;
     customFields: Record<string, string>;
     convertedOrganizationId: string | null;
+    brokerProfileId: string | null;
+    reviewStatus: LeadReviewStatus;
+    rejectionReason: string | null;
     createdAt: string;
     updatedAt: string;
+}
+
+// Un registro por cada vez que un lead cambia de etapa (o se crea). No se
+// escribe directo desde el cliente — lo llena el trigger `leads_after_write`
+// (0052_broker_leads_and_reports.sql) — es lo que permite reportes
+// semanales/mensuales y el filtro "creado en X, cerrado en Y" sin depender
+// de `updatedAt` (que cambia con cualquier edición del lead).
+export interface LeadStageHistoryEntry {
+    id: string;
+    leadId: string;
+    fromStageId: string | null;
+    toStageId: string;
+    changedAt: string;
+}
+
+// El broker captura, solo el super admin resuelve (se cuentan como "hits"
+// en el reporte semanal/mensual).
+export interface LeadNeed {
+    id: string;
+    leadId: string;
+    description: string;
+    status: 'open' | 'resolved';
+    createdBy: string;
+    resolvedBy: string | null;
+    resolvedAt: string | null;
+    createdAt: string;
 }
 
 export interface PromoterTerms {
@@ -313,6 +344,21 @@ export interface GateManifestEntry {
 }
 
 // ─── Mapping helpers ────────────────────────────────────────────────────────
+
+function mapLead(row: any): Lead {
+    return {
+        id: row.id,
+        displayName: row.display_name,
+        stageId: row.stage_id,
+        customFields: row.custom_fields ?? {},
+        convertedOrganizationId: row.converted_organization_id,
+        brokerProfileId: row.broker_profile_id,
+        reviewStatus: row.review_status,
+        rejectionReason: row.rejection_reason,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+    };
+}
 
 function mapOrganization(row: any): Organization {
     return {
@@ -2106,35 +2152,22 @@ export const dataService = {
         if (error) throw error;
     },
 
+    // Para un broker, RLS acota esto a sus propios leads automáticamente
+    // (policy "broker reads own leads") — no hace falta un método aparte.
     async getLeads(): Promise<Lead[]> {
         const { data, error } = await supabase.from('leads').select('*').order('created_at');
         if (error) throw error;
-        return (data ?? []).map((row: any) => ({
-            id: row.id,
-            displayName: row.display_name,
-            stageId: row.stage_id,
-            customFields: row.custom_fields ?? {},
-            convertedOrganizationId: row.converted_organization_id,
-            createdAt: row.created_at,
-            updatedAt: row.updated_at,
-        }));
+        return (data ?? []).map(mapLead);
     },
 
-    async createLead(input: { stageId: string; customFields: Record<string, string> }): Promise<Lead> {
+    async createLead(input: { stageId: string; customFields: Record<string, string>; brokerProfileId?: string | null }): Promise<Lead> {
         const { data, error } = await supabase.from('leads').insert({
             stage_id: input.stageId,
             custom_fields: input.customFields,
+            broker_profile_id: input.brokerProfileId ?? null,
         }).select('*').single();
         if (error) throw error;
-        return {
-            id: data.id,
-            displayName: data.display_name,
-            stageId: data.stage_id,
-            customFields: data.custom_fields ?? {},
-            convertedOrganizationId: data.converted_organization_id,
-            createdAt: data.created_at,
-            updatedAt: data.updated_at,
-        };
+        return mapLead(data);
     },
 
     // Puede lanzar un error cuyo `message` incluye "LEAD_MISSING_ORG_NAME"
@@ -2142,10 +2175,16 @@ export const dataService = {
     // "Nombre" con valor — la UI debe mostrar ese caso de forma legible en
     // vez de un error genérico (mismo patrón que TICKET_TYPES_PAYABLE_RATIO
     // en VenueDesigner.tsx).
-    async updateLead(id: string, input: { stageId?: string; customFields?: Record<string, string> }): Promise<void> {
+    async updateLead(id: string, input: {
+        stageId?: string; customFields?: Record<string, string>;
+        brokerProfileId?: string | null; reviewStatus?: LeadReviewStatus; rejectionReason?: string | null;
+    }): Promise<void> {
         const payload: Record<string, unknown> = {};
         if (input.stageId !== undefined) payload.stage_id = input.stageId;
         if (input.customFields !== undefined) payload.custom_fields = input.customFields;
+        if (input.brokerProfileId !== undefined) payload.broker_profile_id = input.brokerProfileId;
+        if (input.reviewStatus !== undefined) payload.review_status = input.reviewStatus;
+        if (input.rejectionReason !== undefined) payload.rejection_reason = input.rejectionReason;
         const { error } = await supabase.from('leads').update(payload).eq('id', id);
         if (error) throw error;
     },
@@ -2153,5 +2192,65 @@ export const dataService = {
     async deleteLead(id: string): Promise<void> {
         const { error } = await supabase.from('leads').delete().eq('id', id);
         if (error) throw error;
+    },
+
+    // Historial de cambios de etapa (ver LeadStageHistoryEntry) — alimenta
+    // los reportes semanal/mensual y el filtro por fecha de cierre.
+    async getLeadStageHistory(): Promise<LeadStageHistoryEntry[]> {
+        const { data, error } = await supabase.from('lead_stage_history').select('*').order('changed_at');
+        if (error) throw error;
+        return (data ?? []).map((row: any) => ({
+            id: row.id,
+            leadId: row.lead_id,
+            fromStageId: row.from_stage_id,
+            toStageId: row.to_stage_id,
+            changedAt: row.changed_at,
+        }));
+    },
+
+    async getLeadNeeds(): Promise<LeadNeed[]> {
+        const { data, error } = await supabase.from('lead_needs').select('*').order('created_at');
+        if (error) throw error;
+        return (data ?? []).map((row: any) => ({
+            id: row.id,
+            leadId: row.lead_id,
+            description: row.description,
+            status: row.status,
+            createdBy: row.created_by,
+            resolvedBy: row.resolved_by,
+            resolvedAt: row.resolved_at,
+            createdAt: row.created_at,
+        }));
+    },
+
+    // El broker crea sus propias necesidades (RLS exige created_by =
+    // auth.uid() sobre un lead suyo, columna que ya tiene ese default en la
+    // BD); el super admin también puede.
+    async createLeadNeed(leadId: string, description: string): Promise<void> {
+        const { error } = await supabase.from('lead_needs').insert({
+            lead_id: leadId,
+            description,
+        });
+        if (error) throw error;
+    },
+
+    // Solo el super admin puede resolver (RLS: "superadmin manages lead needs").
+    async resolveLeadNeed(id: string): Promise<void> {
+        const { data: { user } } = await supabase.auth.getUser();
+        const { error } = await supabase.from('lead_needs').update({
+            status: 'resolved',
+            resolved_by: user?.id ?? null,
+            resolved_at: new Date().toISOString(),
+        }).eq('id', id);
+        if (error) throw error;
+    },
+
+    // Única vía de un broker para subir un prospecto propio: entra como
+    // "pending_review" en la primera etapa abierta, sin poder falsificar
+    // broker_profile_id ni autoaprobarse (ver submit_broker_lead en 0052).
+    async submitBrokerLead(customFields: Record<string, string>): Promise<string> {
+        const { data, error } = await supabase.rpc('submit_broker_lead', { p_custom_fields: customFields });
+        if (error) throw error;
+        return data as string;
     },
 };
