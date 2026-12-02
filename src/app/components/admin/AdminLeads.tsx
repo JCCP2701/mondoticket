@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import {
     Plus, X, Settings, Pencil, Trash2, ArrowUp, ArrowDown, ExternalLink,
     Target, GripVertical, ChevronDown, ChevronUp, MessageSquare, Download, FileText,
-    Inbox, TrendingUp,
+    Inbox, TrendingUp, Mail, Phone, Calendar, Hash, AlignLeft, List, User,
 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
 import {
@@ -46,6 +46,21 @@ const STAGE_TYPE_LABELS: Record<LeadPipelineStage['stageType'], string> = {
     lost: "Perdido",
 };
 
+const FIELD_ICONS: Record<LeadFieldType, typeof Mail> = {
+    text: User,
+    textarea: AlignLeft,
+    number: Hash,
+    email: Mail,
+    phone: Phone,
+    date: Calendar,
+    select: List,
+};
+
+function initials(name: string): string {
+    const parts = name.trim().split(/\s+/);
+    return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? "")).toUpperCase();
+}
+
 function slugify(label: string, taken: Set<string>): string {
     const base = label
         .normalize("NFD").replace(/[̀-ͯ]/g, "")
@@ -85,23 +100,39 @@ function startOfWeek(d: Date): Date {
 }
 
 // ─── Tarjeta del kanban ─────────────────────────────────────────────────────
-function LeadCard({ lead, stages, fields, brokerName, openNeedsCount, onMove, onEdit, onDelete, onOpenNeeds }: {
+function LeadCard({
+    lead, stages, stageColor, fields, brokerName, openNeedsCount, isDragging,
+    onDragStart, onDragEnd, onMove, onEdit, onDelete, onOpenNeeds,
+}: {
     lead: Lead;
     stages: LeadPipelineStage[];
+    stageColor: string;
     fields: LeadFieldDefinition[];
     brokerName: string | null;
     openNeedsCount: number;
+    isDragging: boolean;
+    onDragStart: () => void;
+    onDragEnd: () => void;
     onMove: (stageId: string) => void;
     onEdit: () => void;
     onDelete: () => void;
     onOpenNeeds: () => void;
 }) {
-    const cardFields = fields.filter((f) => f.showOnCard);
+    // El campo mapeado a "name" ya se ve como título de la tarjeta (displayName);
+    // repetirlo abajo con su label sería redundante.
+    const cardFields = fields.filter((f) => f.showOnCard && f.mapsToOrgField !== "name");
     return (
-        <div className="bg-card rounded-xl border border-border p-4 space-y-3 shadow-sm">
-            <div className="flex items-start justify-between gap-2">
-                <p className="font-bold text-sm leading-snug">{lead.displayName}</p>
-                <div className="flex items-center gap-1 shrink-0">
+        <div
+            draggable
+            onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", lead.id); onDragStart(); }}
+            onDragEnd={onDragEnd}
+            style={{ borderLeftColor: stageColor, borderLeftWidth: 3, opacity: isDragging ? 0.4 : 1 }}
+            className="group bg-card rounded-xl border border-border p-4 space-y-3 shadow-sm cursor-grab active:cursor-grabbing transition-opacity"
+        >
+            <div className="flex items-start gap-2">
+                <GripVertical className="w-3.5 h-3.5 text-muted-foreground/40 mt-0.5 shrink-0" />
+                <p className="font-bold text-sm leading-snug flex-1">{lead.displayName}</p>
+                <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
                     <button onClick={onEdit} className="p-1.5 hover:bg-secondary rounded-lg text-muted-foreground" title="Editar">
                         <Pencil className="w-3.5 h-3.5" />
                     </button>
@@ -111,17 +142,24 @@ function LeadCard({ lead, stages, fields, brokerName, openNeedsCount, onMove, on
                 </div>
             </div>
 
-            {brokerName && <p className="text-xs text-muted-foreground">Broker: <span className="font-semibold">{brokerName}</span></p>}
+            {brokerName && (
+                <div className="flex items-center gap-1.5">
+                    <span className="w-5 h-5 rounded-full bg-primary/10 text-primary text-[10px] font-bold flex items-center justify-center shrink-0">{initials(brokerName)}</span>
+                    <span className="text-xs text-muted-foreground truncate">{brokerName}</span>
+                </div>
+            )}
 
             {cardFields.length > 0 && (
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                     {cardFields.map((f) => {
                         const v = lead.customFields[f.fieldKey];
                         if (!v) return null;
+                        const Icon = FIELD_ICONS[f.fieldType];
                         return (
-                            <p key={f.id} className="text-xs text-muted-foreground truncate">
-                                <span className="font-semibold">{f.label}:</span> {v}
-                            </p>
+                            <div key={f.id} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                                <Icon className="w-3 h-3 shrink-0 opacity-60" />
+                                <span className="truncate">{v}</span>
+                            </div>
                         );
                     })}
                 </div>
@@ -139,7 +177,8 @@ function LeadCard({ lead, stages, fields, brokerName, openNeedsCount, onMove, on
                 <select
                     value={lead.stageId}
                     onChange={(e) => onMove(e.target.value)}
-                    className="w-full px-2.5 py-2 rounded-lg border-2 border-border bg-background outline-none text-xs font-semibold"
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full px-2.5 py-1.5 rounded-lg border border-border bg-background outline-none text-xs font-semibold text-muted-foreground"
                 >
                     {stages.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
@@ -469,6 +508,8 @@ export default function AdminLeads() {
     const [editLeadBrokerId, setEditLeadBrokerId] = useState("");
     const [needsModalLead, setNeedsModalLead] = useState<Lead | null>(null);
     const [boardError, setBoardError] = useState("");
+    const [draggingLeadId, setDraggingLeadId] = useState<string | null>(null);
+    const [dragOverStageId, setDragOverStageId] = useState<string | null>(null);
 
     const [nameFilter, setNameFilter] = useState("");
     const [createdFrom, setCreatedFrom] = useState("");
@@ -784,12 +825,24 @@ export default function AdminLeads() {
                         <div className="flex gap-4 overflow-x-auto pb-4">
                             {stages.map((stage) => {
                                 const stageLeads = filteredApprovedLeads.filter((l) => l.stageId === stage.id);
+                                const color = stage.color ?? "#94a3b8";
+                                const isDropTarget = dragOverStageId === stage.id;
                                 return (
-                                    <div key={stage.id} className="shrink-0 w-[280px] bg-secondary/10 rounded-2xl p-3 space-y-3">
-                                        <div className="flex items-center gap-2 px-1">
-                                            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: stage.color ?? '#94a3b8' }} />
-                                            <h3 className="font-bold text-sm flex-1">{stage.name}</h3>
-                                            <span className="text-xs text-muted-foreground font-bold">{stageLeads.length}</span>
+                                    <div
+                                        key={stage.id}
+                                        onDragOver={(e) => { e.preventDefault(); if (dragOverStageId !== stage.id) setDragOverStageId(stage.id); }}
+                                        onDrop={(e) => {
+                                            e.preventDefault();
+                                            if (draggingLeadId) handleMove(draggingLeadId, stage.id);
+                                            setDraggingLeadId(null);
+                                            setDragOverStageId(null);
+                                        }}
+                                        className={`shrink-0 w-[280px] rounded-2xl p-3 space-y-3 transition-colors ${isDropTarget ? "bg-primary/5 ring-2 ring-primary/30" : "bg-secondary/10"}`}
+                                    >
+                                        <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-full w-fit" style={{ background: `${color}1A` }}>
+                                            <span className="w-2 h-2 rounded-full shrink-0" style={{ background: color }} />
+                                            <h3 className="font-bold text-xs">{stage.name}</h3>
+                                            <span className="text-xs font-bold" style={{ color }}>{stageLeads.length}</span>
                                         </div>
                                         <div className="space-y-3">
                                             {stageLeads.map((lead) => (
@@ -797,9 +850,13 @@ export default function AdminLeads() {
                                                     key={lead.id}
                                                     lead={lead}
                                                     stages={stages}
+                                                    stageColor={color}
                                                     fields={fields}
                                                     brokerName={lead.brokerProfileId ? (brokerNameById.get(lead.brokerProfileId) ?? null) : null}
                                                     openNeedsCount={(needsByLead.get(lead.id) ?? []).filter((n) => n.status === "open").length}
+                                                    isDragging={draggingLeadId === lead.id}
+                                                    onDragStart={() => setDraggingLeadId(lead.id)}
+                                                    onDragEnd={() => { setDraggingLeadId(null); setDragOverStageId(null); }}
                                                     onMove={(stageId) => handleMove(lead.id, stageId)}
                                                     onEdit={() => { setEditLeadBrokerId(lead.brokerProfileId ?? ""); setEditingLead(lead); }}
                                                     onDelete={() => handleDeleteLead(lead.id)}
@@ -807,7 +864,9 @@ export default function AdminLeads() {
                                                 />
                                             ))}
                                             {stageLeads.length === 0 && (
-                                                <p className="text-xs text-muted-foreground italic px-1">Sin leads en esta etapa.</p>
+                                                <p className="text-xs text-muted-foreground italic px-1">
+                                                    {isDropTarget ? "Suelta aquí para mover." : "Sin leads en esta etapa."}
+                                                </p>
                                             )}
                                         </div>
                                     </div>
