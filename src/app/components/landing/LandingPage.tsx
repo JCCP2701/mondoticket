@@ -1,12 +1,10 @@
 import './landing-theme.css';
 import Navbar from './Navbar';
 import HeroSection from './HeroSection';
-import TrustedBy from './TrustedBy';
 import EventsShowcase from './EventsShowcase';
-import FeaturesSection from './FeaturesSection';
+import ConsumerFeaturesSection from './ConsumerFeaturesSection';
 import StatsSection from './StatsSection';
-import CtaBanner from './CtaBanner';
-import PricingSection from './PricingSection';
+import OrganizerTeaser from './OrganizerTeaser';
 import Footer from './Footer';
 
 export default function LandingPage() {
@@ -14,12 +12,10 @@ export default function LandingPage() {
         <div style={{ minHeight: '100vh', background: 'var(--mt-offwhite)' }}>
             <Navbar />
             <HeroSection />
-            <TrustedBy />
             <EventsShowcase />
-            <FeaturesSection />
+            <ConsumerFeaturesSection />
             <StatsSection />
-            <CtaBanner />
-            <PricingSection />
+            <OrganizerTeaser />
             <Footer />
         </div>
     );

@@ -85,15 +85,15 @@ export default function AllEventsPage() {
     const heroEvent = !hasActiveFilters ? (filtered[0] ?? null) : null;
 
     return (
-        <div style={{ minHeight: '100vh', background: 'var(--mt-offwhite)' }}>
+        <div className="mt-section-forest" style={{ minHeight: '100vh' }}>
             <Navbar />
 
             <main style={{ maxWidth: '1200px', margin: '0 auto', padding: '140px 24px 60px' }}>
                 <div style={{ marginBottom: '40px' }}>
-                    <h1 style={{ fontSize: '40px', fontWeight: 900, color: 'var(--mt-ink)', marginBottom: '12px', letterSpacing: '-1px' }}>
+                    <h1 style={{ fontSize: '40px', fontWeight: 900, color: 'var(--mt-white)', marginBottom: '12px', letterSpacing: '-1px' }}>
                         Todos los <span className="mt-gradient-gold-text">Eventos</span>
                     </h1>
-                    <p style={{ fontSize: '16px', color: 'var(--mt-muted)' }}>
+                    <p style={{ fontSize: '16px', color: 'var(--mt-muted-on-dark)' }}>
                         Explora y filtra por categoría o fecha para encontrar tu próxima experiencia.
                     </p>
                 </div>
@@ -146,10 +146,10 @@ export default function AllEventsPage() {
                     )}
                 </div>
 
-                {loading && <p style={{ textAlign: 'center', color: 'var(--mt-muted)' }}>Cargando eventos...</p>}
+                {loading && <p style={{ textAlign: 'center', color: 'var(--mt-muted-on-dark)' }}>Cargando eventos...</p>}
 
                 {!loading && filtered.length === 0 && (
-                    <div style={{ textAlign: 'center', padding: '80px 20px', color: 'var(--mt-muted)' }}>
+                    <div style={{ textAlign: 'center', padding: '80px 20px', color: 'var(--mt-muted-on-dark)' }}>
                         <p style={{ fontSize: '16px' }}>No se encontraron eventos con estos filtros.</p>
                     </div>
                 )}
@@ -241,7 +241,7 @@ export default function AllEventsPage() {
 
                         {rowsByCategory.map(([cat, items], rowIndex) => (
                             <div key={cat} style={{ marginBottom: '40px' }}>
-                                <h3 style={{ fontSize: '19px', fontWeight: 800, color: 'var(--mt-ink)', marginBottom: '18px', textTransform: 'capitalize' }}>{cat}</h3>
+                                <h3 style={{ fontSize: '19px', fontWeight: 800, color: 'var(--mt-white)', marginBottom: '18px', textTransform: 'capitalize' }}>{cat}</h3>
                                 <div className="aep-row-scroll">
                                     {items.map((event) => {
                                         const image = event.coverImageUrl || CARD_IMAGES[rowIndex % CARD_IMAGES.length];

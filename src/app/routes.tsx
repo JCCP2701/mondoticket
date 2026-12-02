@@ -1,6 +1,7 @@
 import { createBrowserRouter } from "react-router";
 import Root from "./components/Root";
 import LandingPage from "./components/landing/LandingPage";
+import OrganizersPage from "./components/landing/OrganizersPage";
 import AllEventsPage from "./components/landing/AllEventsPage";
 import EventPreviewPage from "./components/landing/EventPreviewPage";
 import PrivacyPolicy from "./components/landing/PrivacyPolicy";
@@ -56,6 +57,7 @@ export const router = createBrowserRouter([
         children: [
             // Public routes
             { index: true, Component: LandingPage },
+            { path: "organizadores", Component: OrganizersPage },
             {
                 path: "events",
                 children: [

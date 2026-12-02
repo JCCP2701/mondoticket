@@ -1,7 +1,17 @@
 import { useNavigate } from 'react-router';
 import { Ticket } from 'lucide-react';
 
-export default function CtaBanner() {
+type CtaBannerProps = {
+    message?: string;
+    ctaLabel?: string;
+    ctaPath?: string;
+};
+
+export default function CtaBanner({
+    message = 'Cada día que esperas es un boleto que se agota.',
+    ctaLabel = 'Explorar eventos',
+    ctaPath = '/events',
+}: CtaBannerProps) {
     const navigate = useNavigate();
 
     return (
@@ -12,17 +22,17 @@ export default function CtaBanner() {
             }} className="cta-banner-row">
                 <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
                     <div style={{
-                        width: '44px', height: '44px', borderRadius: '10px', background: 'rgba(255,255,255,0.06)',
+                        width: '44px', height: '44px', borderRadius: '10px', background: 'var(--mt-forest)',
                         display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
                     }}>
                         <Ticket size={20} color="var(--mt-gold)" />
                     </div>
                     <p style={{ fontSize: '18px', fontWeight: 700, color: 'var(--mt-white)', letterSpacing: '-0.01em' }}>
-                        Cada día que esperas es una venta que se te escapa.
+                        {message}
                     </p>
                 </div>
                 <button
-                    onClick={() => navigate('/register')}
+                    onClick={() => navigate(ctaPath)}
                     style={{
                         padding: '13px 26px', borderRadius: '8px', flexShrink: 0,
                         background: 'var(--mt-gold-gradient)', color: 'var(--mt-black)',
@@ -32,7 +42,7 @@ export default function CtaBanner() {
                     onMouseEnter={(e) => { e.currentTarget.style.opacity = '0.9'; }}
                     onMouseLeave={(e) => { e.currentTarget.style.opacity = '1'; }}
                 >
-                    Empieza a vender hoy
+                    {ctaLabel}
                 </button>
             </div>
 

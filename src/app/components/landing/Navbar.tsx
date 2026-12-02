@@ -4,9 +4,8 @@ import { Ticket, Menu, X, Search } from 'lucide-react';
 import SearchOverlay from './SearchOverlay';
 
 const NAV_ITEMS = [
-    { label: 'Características', href: '#features' },
-    { label: 'Eventos', href: '#events' },
-    { label: 'Precios', href: '#pricing' },
+    { label: 'Eventos', href: '/events' },
+    { label: 'Ayuda', href: '/ayuda' },
 ];
 
 export default function Navbar() {
@@ -67,9 +66,9 @@ export default function Navbar() {
                     {/* Desktop Nav Links */}
                     <div style={{ display: 'flex', alignItems: 'center', gap: '28px' }} className="nav-desktop">
                         {NAV_ITEMS.map((item) => (
-                            <a
+                            <Link
                                 key={item.label}
-                                href={item.href}
+                                to={item.href}
                                 style={{
                                     color: 'var(--mt-muted-on-dark)', fontSize: '14px', fontWeight: 500,
                                     textDecoration: 'none', transition: 'color 0.15s',
@@ -78,8 +77,19 @@ export default function Navbar() {
                                 onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--mt-muted-on-dark)')}
                             >
                                 {item.label}
-                            </a>
+                            </Link>
                         ))}
+                        <Link
+                            to="/organizadores"
+                            style={{
+                                color: 'var(--mt-gold-light)', fontSize: '14px', fontWeight: 500,
+                                textDecoration: 'none', transition: 'opacity 0.15s',
+                            }}
+                            onMouseEnter={(e) => (e.currentTarget.style.opacity = '0.75')}
+                            onMouseLeave={(e) => (e.currentTarget.style.opacity = '1')}
+                        >
+                            Vende tus boletos
+                        </Link>
                     </div>
 
                     {/* CTAs */}
@@ -114,7 +124,7 @@ export default function Navbar() {
                                 cursor: 'pointer',
                             }}
                         >
-                            Comenzar gratis
+                            Crear cuenta
                         </button>
                         {/* Mobile menu button */}
                         <button
@@ -135,18 +145,25 @@ export default function Navbar() {
                     background: 'var(--mt-black)', borderTop: '1px solid var(--mt-line-dark)', padding: '16px 24px',
                 }}>
                     {NAV_ITEMS.map((item) => (
-                        <a
+                        <Link
                             key={item.label}
-                            href={item.href}
+                            to={item.href}
                             onClick={() => setMenuOpen(false)}
                             style={{ display: 'block', padding: '10px 0', color: 'var(--mt-white)', textDecoration: 'none', fontSize: '15px' }}
                         >
                             {item.label}
-                        </a>
+                        </Link>
                     ))}
+                    <Link
+                        to="/organizadores"
+                        onClick={() => setMenuOpen(false)}
+                        style={{ display: 'block', padding: '10px 0', color: 'var(--mt-gold-light)', textDecoration: 'none', fontSize: '15px', fontWeight: 600 }}
+                    >
+                        Vende tus boletos
+                    </Link>
                     <div style={{ marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
                         <button onClick={() => navigate('/login')} style={{ padding: '11px', borderRadius: '8px', border: '1px solid var(--mt-line-dark)', background: 'transparent', color: 'var(--mt-white)', fontSize: '14px', cursor: 'pointer' }}>Iniciar sesión</button>
-                        <button onClick={() => navigate('/register')} className="mt-btn-primary" style={{ padding: '11px', borderRadius: '8px', fontSize: '14px', cursor: 'pointer', fontWeight: 600 }}>Comenzar gratis</button>
+                        <button onClick={() => navigate('/register')} className="mt-btn-primary" style={{ padding: '11px', borderRadius: '8px', fontSize: '14px', cursor: 'pointer', fontWeight: 600 }}>Crear cuenta</button>
                     </div>
                 </div>
             )}

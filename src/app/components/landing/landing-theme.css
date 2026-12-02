@@ -2,19 +2,22 @@
    MONDOTICKET LANDING — design tokens
    Scoped to the public landing pages only.
    Does NOT affect src/styles/theme.css (system theme).
+
+   Palette: deep forest green + gold + black.
+   No beige/cream — neutrals are green-tinted instead of warm/sand-tinted.
    ========================================== */
 
 :root {
-  --mt-black: #0a0a0a;
-  --mt-charcoal: #141210;
-  --mt-charcoal-2: #1c1a16;
-  --mt-offwhite: #faf9f6;
+  --mt-black: #0a120c;
+  --mt-charcoal: #0f2015;
+  --mt-charcoal-2: #16301f;
+  --mt-offwhite: #f1f6ee;
   --mt-white: #ffffff;
-  --mt-ink: #13120f;
-  --mt-muted: #6b685f;
-  --mt-muted-on-dark: rgba(250, 249, 246, 0.6);
-  --mt-line: #e7e3d8;
-  --mt-line-dark: rgba(255, 255, 255, 0.1);
+  --mt-ink: #0d160f;
+  --mt-muted: #52604e;
+  --mt-muted-on-dark: rgba(236, 245, 232, 0.65);
+  --mt-line: #d7e3cf;
+  --mt-line-dark: rgba(160, 210, 140, 0.16);
 
   --mt-gold: #d4af37;
   --mt-gold-light: #f0c75e;
@@ -23,12 +26,18 @@
   --mt-gold-wash: rgba(212, 175, 55, 0.1);
   --mt-gold-border: rgba(212, 175, 55, 0.3);
 
-  --mt-green: #328022;
-  --mt-green-dark: #21540f;
-  --mt-green-light: #4f9e3a;
-  --mt-sage: #9cc183;
-  --mt-green-wash: rgba(50, 128, 34, 0.08);
-  --mt-green-border: rgba(50, 128, 34, 0.25);
+  --mt-green: #2d7a1e;
+  --mt-green-dark: #1b4a0d;
+  --mt-green-light: #57ab3d;
+  --mt-sage: #a6cd8d;
+  --mt-green-wash: rgba(45, 122, 30, 0.1);
+  --mt-green-border: rgba(45, 122, 30, 0.3);
+
+  /* Deliberately bold dark-green surfaces — used where the brand's forest
+     green should read as a primary background, not just an accent. */
+  --mt-forest: #0e2414;
+  --mt-forest-2: #15371f;
+  --mt-forest-gradient: linear-gradient(135deg, #0a1a0f 0%, #163c20 100%);
 }
 
 .mt-gradient-gold-text {
@@ -83,4 +92,14 @@
 }
 .mt-badge-on-dark {
   color: var(--mt-gold-light);
+}
+.mt-badge-green {
+  color: var(--mt-green-dark);
+}
+.mt-badge-green.mt-badge-on-dark {
+  color: var(--mt-sage);
+}
+
+.mt-section-forest {
+  background: var(--mt-forest-gradient);
 }

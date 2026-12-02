@@ -5,9 +5,15 @@ export default function Footer() {
     const year = new Date().getFullYear();
 
     const links: Record<string, { label: string; to: string }[]> = {
-        Producto: [
-            { label: 'Características', to: '/#features' },
-            { label: 'Precios', to: '/#pricing' },
+        Eventos: [
+            { label: 'Explorar eventos', to: '/events' },
+            { label: 'Mi cuenta', to: '/login' },
+            { label: 'Centro de ayuda', to: '/ayuda' },
+            { label: 'Seguridad', to: '/seguridad' },
+        ],
+        Organizadores: [
+            { label: 'Vende tus boletos', to: '/organizadores' },
+            { label: 'Precios', to: '/organizadores#pricing' },
             { label: 'Integraciones', to: '/integraciones' },
             { label: 'API Docs', to: '/api-docs' },
         ],
@@ -16,12 +22,6 @@ export default function Footer() {
             { label: 'Blog', to: '/blog' },
             { label: 'Prensa', to: '/prensa' },
             { label: 'Empleos', to: '/empleos' },
-        ],
-        Soporte: [
-            { label: 'Centro de Ayuda', to: '/ayuda' },
-            { label: 'Contacto', to: 'mailto:soporte@mondoticket.com' },
-            { label: 'Status', to: '/status' },
-            { label: 'Seguridad', to: '/seguridad' },
         ],
         Legal: [
             { label: 'Privacidad', to: '/privacidad' },
@@ -55,7 +55,7 @@ export default function Footer() {
                             </span>
                         </div>
                         <p style={{ fontSize: '14px', color: 'var(--mt-muted-on-dark)', lineHeight: 1.8, maxWidth: '260px', marginBottom: '24px' }}>
-                            La plataforma de venta y gestión de boletos más avanzada de México. Seguridad MFA, pagos con OrkestaPay y QR tickets.
+                            Descubre y compra boletos para los mejores eventos de México. QR antifraude y pagos protegidos con OrkestaPay en cada compra.
                         </p>
                         {/* Social icons */}
                         <div style={{ display: 'flex', gap: '12px' }}>
